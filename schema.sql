@@ -44,3 +44,6 @@ alter table public.store_prices add column if not exists photo_url text;
 alter table public.stores enable row level security;
 drop policy if exists family_all on public.stores;
 create policy family_all on public.stores for all to authenticated using(true) with check(true);
+
+-- レシート写真：sales.receipt_url に縮小JPEG(data URL)またはStorage公開URLを保存。
+-- Supabase Storageを使う場合はバケット receipts を作成し、authenticated のみ読み書き可のポリシーを付ける。
