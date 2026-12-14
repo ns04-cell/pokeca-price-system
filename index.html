@@ -421,7 +421,7 @@ window.showStore=name=>{
  const ps=storePrices.filter(p=>p.store_name===name).slice().sort((a,b)=>String(b.checked_at||'').localeCompare(String(a.checked_at||'')));
  const byDate={};ps.forEach(p=>{(byDate[p.checked_at||'日付未記録']??=[]).push(p);});
  const today=new Date().toISOString().slice(0,10);
- storeDetail.innerHTML=`<h3>${esc(name)}</h3><div class="meta">${esc(st.area||'')} ${st.station?'／ '+esc(st.station)+'駅':''} ${esc(st.memo||'')}</div>
+ storeDetail.innerHTML=`<button class="closeBtn" onclick="storeDetail.innerHTML='';document.getElementById('shops').scrollIntoView({behavior:'smooth'})">✕ 閉じる</button><h3>${esc(name)}</h3><div class="meta">${esc(st.area||'')} ${st.station?'／ '+esc(st.station)+'駅':''} ${esc(st.memo||'')}</div>
  <button id="buyFormToggle" style="width:100%;margin:16px 0;padding:16px;font-size:18px" aria-expanded="false">＋ 買取表を追加</button>
  <form class="card hidden" id="buyForm"><b>買取表を追加</b>
  <label class="note">買取表の日付<input type="date" id="bfDate" value="${today}" required></label>
@@ -431,8 +431,8 @@ window.showStore=name=>{
  <input id="bfPhoto" type="url" placeholder="買取表の写真URL（任意）">
  <input id="bfSource" placeholder="出典（例：店頭買取表／公式X）">
  <button type="submit">この日付の買取表として追加</button></form>
- <h4>買取表の履歴（日付ごと）</h4>
- ${Object.keys(byDate).length?Object.entries(byDate).map(([d,rows])=>`<div class="hist"><b>${esc(d)} の買取表</b>${rows.map(p=>{const it=items.find(i=>i.id===p.item_id);return `<div>${esc(it?it.name:(p.item_name||'アイテム'))}：<b>${yen(p.buy_price)}</b> <span class="meta">${esc(p.source||'')}</span>${p.photo_url?` <a href="${esc(p.photo_url)}" target="_blank" rel="noopener">買取表写真</a>`:''}</div>`}).join('')}</div>`).join(''):'<p class="note">まだ買取表がありません。「買取表を追加」から日付付きで追加できます。</p>'}`;
+ <h4>買取表（日付ごと）</h4>
+ ${Object.keys(byDate).length?Object.entries(byDate).map(([d,rows],idx)=>{const srcs=[...new Set(rows.map(p=>p.source).filter(Boolean))];const photos=[...new Set(rows.map(p=>p.photo_url).filter(Boolean))];return `<details class="hist" ${idx===0?'open':''}><summary class="toggleSum"><span class="sumTxt">${esc(d)} の買取表（${rows.length}件）</span><span class="sumState"></span><span class="chev">▼</span></summary>${rows.slice().sort((a,b)=>(b.buy_price||0)-(a.buy_price||0)).map(p=>{const it=items.find(i=>i.id===p.item_id);const nm=it?it.name:(p.item_name||String(p.source||'').split('／')[0]||'アイテム');return `<div style="display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px solid #e5e7eb"><span>${esc(nm)}</span><b>${yen(p.buy_price)}</b></div>`}).join('')}${photos.map(u=>`<div style="margin-top:8px"><a href="${esc(u)}" target="_blank" rel="noopener">買取表の写真を見る</a></div>`).join('')}${srcs.length?`<details class="basis"><summary>出典</summary><p class="note">${srcs.map(esc).join('<br>')}</p></details>`:''}</details>`}).join(''):'<p class="note">まだ買取表がありません。</p>'}`;
  buyFormToggle.onclick=()=>{const open=buyForm.classList.toggle('hidden')===false;buyFormToggle.setAttribute('aria-expanded',open);buyFormToggle.textContent=open?'閉じる':'＋ 買取表を追加';};
  buyForm.onsubmit=async ev=>{
   ev.preventDefault();
