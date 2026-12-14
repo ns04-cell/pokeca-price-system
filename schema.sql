@@ -1,0 +1,35 @@
+-- ポケカ価格比較システム schema (Supabase SQL Editorで実行)
+create table if not exists public.items(
+ id uuid primary key default gen_random_uuid(),
+ name text not null, category text, quantity int default 0, code text, condition text,
+ grade text, is_psa boolean default false, set_name text, image_url text,
+ mercari_price int, shop_min int, shop_max int, shop_name text,
+ price_6m int, price_3m int, verdict text, source text, checked_at date, notes text,
+ updated_by text, updated_at timestamptz default now()
+);
+create table if not exists public.store_prices(
+ id uuid primary key default gen_random_uuid(),
+ item_id uuid references public.items(id) on delete cascade,
+ store_name text not null, buy_price int, checked_at date default current_date,
+ source text, updated_by text, updated_at timestamptz default now()
+);
+create table if not exists public.sales(
+ id uuid primary key default gen_random_uuid(),
+ item_id uuid references public.items(id) on delete set null,
+ item_name text, quantity int default 1, amount int, channel text, sold_at date default current_date,
+ receipt_url text, notes text, updated_by text, created_at timestamptz default now()
+);
+create table if not exists public.activity(
+ id uuid primary key default gen_random_uuid(),
+ actor text, action text, detail text, created_at timestamptz default now()
+);
+alter table public.items enable row level security;
+alter table public.store_prices enable row level security;
+alter table public.sales enable row level security;
+alter table public.activity enable row level security;
+do $$ declare t text; begin
+ foreach t in array array['items','store_prices','sales','activity'] loop
+  execute format('drop policy if exists family_all on public.%I',t);
+  execute format('create policy family_all on public.%I for all to authenticated using(true) with check(true)',t);
+ end loop;
+end $$;
