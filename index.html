@@ -114,7 +114,19 @@ textarea{font:inherit;border-radius:12px;border:2px solid #64748b;background:#ff
 <p class="note">下の一覧は候補店舗です。タップすると店舗詳細が開き、日付付きで買取表を追加できます。</p>
 <div class="grid" id="storeGrid"></div>
 <div id="storeDetail"></div></section>
-<section class="tabpage" id="tab-sales"><h2>売却記録</h2><div id="salesList" class="note">読み込み中…</div></section>
+<section class="tabpage" id="tab-sales"><h2>売却記録</h2>
+<div class="stat" style="margin-bottom:12px"><span>売上合計</span><b id="salesTotal">¥0</b><span id="salesCount"></span></div>
+<button id="saleFormToggle" style="width:100%;padding:16px;font-size:18px" aria-expanded="false">＋ 売却を記録（レシート写真つき）</button>
+<form class="card hidden" id="saleForm"><b style="font-size:20px">売却を記録する</b>
+<label>売ったもの<input id="saleItem" list="saleItemNames" placeholder="アイテム名を検索・入力" required autocomplete="off"><datalist id="saleItemNames"></datalist></label>
+<label>売却額（円）<input id="saleAmount" type="number" inputmode="numeric" placeholder="例：12000" required></label>
+<label>売却先<input id="saleChannel" placeholder="例：メルカリ／店名" value="メルカリ"></label>
+<label>売却日<input id="saleDate" type="date"></label>
+<label>レシート写真（任意）<input id="salePhoto" type="file" accept="image/*"></label>
+<p class="hint" style="margin:0">写真は縮小して保存し、家族全員が見られます。一覧では小さく表示され、タップで拡大します。</p>
+<button type="submit">この売却を記録する</button><span class="note" id="saleMsg" role="status"></span></form>
+<div id="salesList" class="note" style="margin-top:12px">読み込み中…</div></section>
+<div id="photoModal" class="hidden" style="position:fixed;inset:0;background:#000d;z-index:80;display:flex;align-items:center;justify-content:center;padding:16px"><img id="photoModalImg" style="max-width:100%;max-height:90vh;border-radius:12px" alt="レシート写真"><button id="photoModalClose" style="position:absolute;top:16px;right:16px">閉じる</button></div>
 <section class="tabpage" id="tab-history"><h2>更新履歴</h2><div id="activity" class="note"></div></section>
 </main>
 <nav id="bottomNav" aria-label="メインナビゲーション">
@@ -296,8 +308,25 @@ drawerClose.onclick=closeDrawer;scrim.onclick=closeDrawer;
 drawerLogout.onclick=doLogout;
 drawerAdd.onclick=()=>{closeDrawer();addBtn.onclick();};
 function renderSales(){
- salesList.innerHTML=sales.length?sales.map(x=>`<div class="hist"><b>${esc(x.item_name||'')}</b> ${yen(x.amount)}<div class="meta">${esc(x.sold_at||'')} / ${esc(x.channel||'')} ×${x.quantity||1} ${esc(x.notes||'')}</div></div>`).join(''):'売却記録はまだありません。在庫タブの「売却記録」から登録できます。';
+ const total=sales.reduce((sum,x)=>sum+(+x.amount||0),0);
+ salesTotal.textContent=yen(total);salesCount.textContent=sales.length+'件';
+ saleItemNames.innerHTML=items.map(i=>`<option value="${esc(i.name)}">`).join('');
+ salesList.innerHTML=sales.length?sales.map(x=>`<div class="hist"><b>${esc(x.item_name||'')}</b> ${yen(x.amount)}<div class="meta">${esc(x.sold_at||'')} / ${esc(x.channel||'')} ×${x.quantity||1} ${esc(x.notes||'')}</div>${x.receipt_url?`<img src="${esc(x.receipt_url)}" alt="レシート" loading="lazy" onclick="showPhoto(this.src)" style="width:72px;height:72px;object-fit:cover;border-radius:10px;border:2px solid #94a3b8;cursor:pointer;margin-top:6px"><div class="meta">レシート写真（タップで拡大）</div>`:''}</div>`).join(''):'売却記録はまだありません。「売却を記録」からレシート写真つきで登録できます。';
 }
+window.showPhoto=src=>{photoModalImg.src=src;photoModal.classList.remove('hidden');};
+photoModalClose.onclick=()=>photoModal.classList.add('hidden');
+photoModal.onclick=e=>{if(e.target===photoModal)photoModal.classList.add('hidden');};
+saleFormToggle.onclick=()=>{const open=saleForm.classList.toggle('hidden')===false;saleFormToggle.setAttribute('aria-expanded',open);saleFormToggle.textContent=open?'閉じる':'＋ 売却を記録（レシート写真つき）';if(open&&!saleDate.value)saleDate.value=new Date().toISOString().slice(0,10);};
+function fileToDataUrl(file){return new Promise((res,rej)=>{const img=new Image();const url=URL.createObjectURL(file);img.onload=()=>{const scale=Math.min(1,900/Math.max(img.width,img.height));const c=document.createElement('canvas');c.width=Math.round(img.width*scale);c.height=Math.round(img.height*scale);c.getContext('2d').drawImage(img,0,0,c.width,c.height);URL.revokeObjectURL(url);res(c.toDataURL('image/jpeg',0.72));};img.onerror=rej;img.src=url;});}
+saleForm.onsubmit=async e=>{e.preventDefault();
+ const it=items.find(i=>i.name===saleItem.value.trim());
+ let receipt=null;if(salePhoto.files[0]){saleMsg.textContent='写真を処理中…';receipt=await fileToDataUrl(salePhoto.files[0]);}
+ const row={item_id:it?it.id:null,item_name:saleItem.value.trim(),quantity:1,amount:+saleAmount.value,channel:saleChannel.value.trim()||'メルカリ',sold_at:saleDate.value||new Date().toISOString().slice(0,10),receipt_url:receipt,updated_by:user.email};
+ const {error}=await sb.from('sales').insert(row);
+ if(error){saleMsg.textContent='記録できませんでした: '+error.message;return;}
+ if(it)await sb.from('items').update({quantity:Math.max(0,it.quantity-1),updated_by:user.email}).eq('id',it.id);
+ await log('売却',row.item_name+' '+row.amount+'円 '+row.channel+(receipt?' レシート写真あり':''));
+ saleMsg.textContent='記録しました。';saleItem.value=saleAmount.value=salePhoto.value='';await load();};
 function renderStores(){
  areaChips.innerHTML=['',...AREAS].map(a=>`<button class="ghost chip ${selectedArea===a?'on':''}" data-area="${a}">${a||'すべて'}</button>`).join('');
  areaChips.querySelectorAll('[data-area]').forEach(b=>b.onclick=()=>{selectedArea=b.dataset.area;if(selectedArea&&selectedArea!=='その他')stArea.value=selectedArea;renderStores();});
