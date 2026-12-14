@@ -233,8 +233,8 @@ const doLogout=async()=>{await sb.auth.signOut();location.reload();};
 async function load(){resultCount&&(resultCount.textContent='読み込み中…');
  const [a,b,c,d,e]=await Promise.all([sb.from('items').select('*').order('name'),sb.from('store_prices').select('*'),sb.from('activity').select('*').order('created_at',{ascending:false}).limit(50),sb.from('stores').select('*').order('name'),sb.from('sales').select('*').order('sold_at',{ascending:false}).limit(100)]);
  if(a.error){grid.innerHTML='<p>読み込みエラー: '+esc(a.error.message)+'</p>';return;}
- items=a.data||[];storePrices=b.data||[];sales=(e&&e.data)||[];stores=((d&&!d.error&&d.data&&d.data.length)?d.data:SEED_STORES).slice();
- const known=new Set(stores.map(x=>x.name));storePrices.forEach(p=>{if(p.store_name&&!known.has(p.store_name)){stores.push({name:p.store_name,area:'',station:'',memo:'買取価格の登録から追加'});known.add(p.store_name);}});
+ items=a.data||[];storePrices=b.data||[];sales=(e&&e.data)||[];stores=((d&&!d.error&&d.data)?d.data:[]).slice();
+ const known=new Set(stores.map(x=>x.name));SEED_STORES.forEach(x=>{if(!known.has(x.name)){stores.push(x);known.add(x.name);}});storePrices.forEach(p=>{if(p.store_name&&!known.has(p.store_name)){stores.push({name:p.store_name,area:'',station:'',memo:'買取価格の登録から追加'});known.add(p.store_name);}});
  try{JSON.parse(localStorage.getItem('pokeca_local_stores')||'[]').forEach(x=>{if(!known.has(x.name))stores.push(x);});}catch(_){}
  activity.innerHTML=(c.data||[]).map(x=>esc(new Date(x.created_at).toLocaleString('ja-JP'))+' '+esc(x.actor||'')+' '+esc(x.action||'')+' '+esc(x.detail||'')).join('<br>');
  render();renderStores();renderSales();if(currentStore)showStore(currentStore);
