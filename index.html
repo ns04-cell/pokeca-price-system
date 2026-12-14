@@ -72,6 +72,13 @@ p{margin:var(--s2) 0}.note{margin:var(--s3) 0}.tabpage>*:first-child{margin-top:
 .prow .det{padding:0 0 var(--s4) 68px}
 .plist{background:var(--card);border:2px solid #cbd5e1;border-radius:16px;padding:var(--s2) var(--s4)}
 .plist .prow:last-child{border-bottom:0}
+
+.genres{display:grid;grid-template-columns:1fr 1fr;gap:var(--s3);margin:var(--s3) 0}
+.genre{background:var(--card);border:2px solid #cbd5e1;border-radius:16px;padding:var(--s4);text-align:left;min-height:76px}
+.genre b{font-size:20px;display:block;line-height:1.3}
+.genre span{color:var(--mut);font-size:14px;font-weight:700}
+.genre.on{background:#111827;color:#fff;border-color:#111827}
+.genre.on span{color:#e5e7eb}
 :focus-visible{outline:3px solid #2563eb;outline-offset:2px}
 
 </style></head><body>
@@ -113,8 +120,13 @@ p{margin:var(--s2) 0}.note{margin:var(--s3) 0}.tabpage>*:first-child{margin-top:
 </section>
 <section class="tabpage" id="tab-price"><h2>価格比較</h2>
 <input id="q2" placeholder="検索" aria-label="価格を検索" style="width:100%">
-<div class="row" id="pchips" role="group" aria-label="価格の絞り込み" style="margin:var(--s3) 0">
-<button class="ghost chip" data-pchip="BOX">BOX</button><button class="ghost chip" data-pchip="カード">シングル</button><button class="ghost chip" data-pchip="PSA">PSA</button><button class="ghost chip" data-pchip="sell">売り時</button><button class="ghost chip on" data-pchip="">すべて</button></div>
+<div class="genres" id="pchips" role="group" aria-label="ジャンル">
+<button class="genre" data-pchip="BOX"><b>BOX</b><span data-count="BOX"></span></button>
+<button class="genre" data-pchip="カード"><b>シングル</b><span data-count="カード"></span></button>
+<button class="genre" data-pchip="PSA"><b>PSA</b><span data-count="PSA"></span></button>
+<button class="genre" data-pchip="デッキ"><b>デッキ</b><span data-count="デッキ"></span></button>
+<button class="genre" data-pchip="sell"><b>売り時</b><span data-count="sell"></span></button>
+<button class="genre on" data-pchip=""><b>すべて</b><span data-count=""></span></button></div>
 <p class="note" id="priceCount" role="status"></p>
 <div id="priceGrid"></div></section>
 <section class="tabpage" id="tab-shops"><h2>カードショップ</h2>
@@ -251,6 +263,7 @@ function renderPrice(){
  let list=items.filter(it=>(!priceChip||(priceChip==='sell'?(it.verdict||'').includes('売り時'):priceChip==='PSA'?it.is_psa:it.category===priceChip))&&(!qv||(it.name+' '+(it.code||'')+' '+(it.set_name||'')).toLowerCase().includes(qv)));
  const diff=it=>{const[,mx]=shopRange(it);return(it.mercari_price!=null&&mx!=null)?mx-it.mercari_price:-1e18};
  list.sort((a,b)=>diff(b)-diff(a));
+ document.querySelectorAll('[data-count]').forEach(el=>{const k=el.dataset.count;const n=!k?items.length:k==='sell'?items.filter(i=>(i.verdict||'').includes('売り時')).length:k==='PSA'?items.filter(i=>i.is_psa).length:items.filter(i=>i.category===k).length;el.textContent=n+'件';});
  priceCount.textContent=list.length+'件';
  priceGrid.innerHTML=list.length?'<div class="plist">'+list.slice(0,60).map(priceRow).join('')+'</div>'+(list.length>60?'<p class="note">先頭60件を表示中（全'+list.length+'件）</p>':''):'<p class="note">該当なし</p>';
 }
