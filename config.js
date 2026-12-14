@@ -1,4 +1,4 @@
 window.POKECA_CONFIG={
   supabaseUrl:"https://mqvquebxuqlmqhmxhsfq.supabase.co",
-   supabaseAnonKey:"sb_publishable_7bFfYtKX6y3zP1wA9cD2eG4hJ8kL0mN5oQ"
+    supabaseAnonKey:"sb_publishable_XyZP6GPaedgbmt3T8qRDUA_Mocz2L6f"
 };
