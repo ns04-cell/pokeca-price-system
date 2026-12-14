@@ -2,7 +2,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>ポケカ価格比較システム</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="config.js"></script>
+<script src="config.js?v=20261214-2"></script>
 <style>
 :root{--bg:#0f172a;--card:#1e293b;--line:#334155;--tx:#f1f5f9;--mut:#94a3b8;--acc:#facc15;--good:#4ade80;--bad:#f87171;--blue:#38bdf8}
 *{box-sizing:border-box}body{margin:0;font-family:system-ui,sans-serif;background:var(--bg);color:var(--tx)}
@@ -83,7 +83,7 @@ togglePw.onclick=()=>{
 };
 loginForm.onsubmit=async e=>{
  e.preventDefault();
- const pw=password.value;
+ const pw=password.value.trim();
  if(!pw)return;
  loginBtn.disabled=true;loginMsg.textContent='確認中…';
  try{
@@ -105,7 +105,7 @@ loginForm.onsubmit=async e=>{
   }
   if(data&&data.user){user=data.user;password.value='';showApp();await load();}
  }catch(err){
-  loginMsg.textContent='パスワードが違います。もう一度入れてください。';
+  loginMsg.innerHTML='入れませんでした。もう一度入れてください。<br><span style="font-size:11px;opacity:.75">詳細: '+esc(err&&err.message?err.message:String(err))+'</span>';
   password.select();
  }finally{loginBtn.disabled=false;}
 };
