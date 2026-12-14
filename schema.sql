@@ -47,3 +47,15 @@ create policy family_all on public.stores for all to authenticated using(true) w
 
 -- レシート写真：sales.receipt_url に縮小JPEG(data URL)またはStorage公開URLを保存。
 -- Supabase Storageを使う場合はバケット receipts を作成し、authenticated のみ読み書き可のポリシーを付ける。
+
+-- 2026-12-14追加：目安箱（家族からの機能追加・修正要望）
+-- Supabase SQL Editorで実行し、Data APIのExposed tablesに public.requests を追加すること。
+-- 未実行でもサイトは activity テーブル（action='目安箱'）へフォールバック保存する。
+create table if not exists public.requests(
+ id uuid primary key default gen_random_uuid(),
+ name text, body text not null,
+ created_at timestamptz default now()
+);
+alter table public.requests enable row level security;
+drop policy if exists family_all on public.requests;
+create policy family_all on public.requests for all to authenticated using(true) with check(true);

@@ -160,6 +160,13 @@ p{margin:var(--s2) 0}.note{margin:var(--s3) 0}.tabpage>*:first-child{margin-top:
 <div id="salesList" class="note" style="margin-top:16px">読み込み中…</div></section>
 <div id="photoModal" class="hidden" style="position:fixed;inset:0;background:#000d;z-index:80;display:flex;align-items:center;justify-content:center;padding:16px"><img id="photoModalImg" style="max-width:100%;max-height:90vh;border-radius:12px" alt="レシート写真"><button id="photoModalClose" style="position:absolute;top:16px;right:16px">閉じる</button></div>
 <section class="tabpage" id="tab-history"><h2>更新履歴</h2><div id="activity" class="note"></div></section>
+<section class="tabpage" id="tab-requests"><h2>📮 目安箱</h2>
+<p class="note">「こういう機能がほしい」「ここ直して」を家族みんなで書けます。</p>
+<form class="card" id="reqForm"><b style="font-size:20px">要望を書く</b>
+<label>名前（任意）<input id="reqName" placeholder="例：お母さん" autocomplete="off"></label>
+<label>内容 <span class="req">必須</span><textarea id="reqBody" rows="3" placeholder="例：BOXの一覧に画像を大きく出してほしい" required></textarea></label>
+<button type="submit">目安箱に入れる</button><span class="note" id="reqMsg" role="status"></span></form>
+<h3>みんなの要望</h3><div id="reqList" class="note">読み込み中…</div></section>
 </main>
 <nav id="bottomNav" aria-label="メインナビゲーション">
 <button data-tab="inventory" class="active"><span>▦</span>在庫</button>
@@ -176,13 +183,12 @@ p{margin:var(--s2) 0}.note{margin:var(--s3) 0}.tabpage>*:first-child{margin-top:
 <button class="ghost" data-goto="sales">売却記録</button>
 <button class="ghost" data-goto="history">更新履歴</button>
 <button class="ghost" id="drawerAdd">＋ アイテム追加</button>
-<label class="note">初期データ取込（JSON）<input id="importFile2" type="file" accept=".json" style="width:100%"></label>
-<button class="ghost" id="drawerLogout">ログアウト</button></aside>
+<button class="ghost" data-goto="requests">📮 目安箱（要望・修正依頼）</button></aside>
 </div>
 <script>
 const cfg=window.POKECA_CONFIG;
 const sb=supabase.createClient(cfg.supabaseUrl,cfg.supabaseAnonKey);
-let items=[],storePrices=[],stores=[],sales=[],user=null,currentStore=null,showAll=false,chipFilter='',selectedArea='',priceChip='';
+let items=[],storePrices=[],stores=[],sales=[],requests=[],reqFallback=false,user=null,currentStore=null,showAll=false,chipFilter='',selectedArea='',priceChip='';
 const AREAS=['立川','橋本','八王子','新宿','府中','調布','武蔵小金井','高田馬場','稲城','多摩','多摩境','その他'];
 const SEED_STORES=[["ホビーオフ稲城矢野口店","稲城","矢野口"], ["トレファク稲城若葉台店","稲城","若葉台"], ["BOOKOFF SUPER BAZAAR多摩永山店","多摩","京王永山"], ["PAO堀之内店","八王子","京王堀之内"], ["BOOKOFF八王子堀之内店","八王子","京王堀之内"], ["竜星のPAO多摩境店","多摩境","多摩境"], ["BOOKOFFイオン橋本店","橋本","橋本"], ["桃太郎王国相模原橋本店","橋本","橋本"], ["ゼスト相模原店トレカ館","橋本","橋本"], ["ハレツー立川店","立川","立川"], ["竜星のPAO立川店","立川","立川"], ["BOOKOFF SUPER BAZAAR立川駅北口店","立川","立川"], ["駿河屋立川北口店","立川","立川"], ["MINT立川店","立川","立川"], ["ファミコンくん本店","立川","立川"], ["トレファクアニメラボ立川フロム中武店","立川","立川"], ["magi立川駅前店","立川","立川"], ["フルコンプ立川南口店","立川","立川"], ["BIGトレカ立川店","立川","立川"], ["イエローサブマリン立川店","立川","立川"], ["アメニティードリーム立川店","立川","立川"], ["トレカの匠立川店","立川","立川"], ["BOOKOFF PLUS MINANO分倍河原店","府中","分倍河原"], ["TOY PROUD府中店","府中","府中"], ["ENNDAL GAMES調布本店","調布","調布"], ["BOOKOFF京王国領駅前店","調布","国領"], ["BOOKOFF武蔵小金井店","武蔵小金井","武蔵小金井"], ["フルコンプ八王子本店","八王子","八王子"], ["magi八王子オクトーレ店","八王子","八王子"], ["カードウイングス八王子駅前店","八王子","八王子"], ["Japan TCG Center八王子駅前店","八王子","八王子"], ["竜星のPAO八王子店","八王子","八王子"], ["TCG専門店CANTRIP八王子店","八王子","八王子"], ["トレカショップLIG八王子店","八王子","八王子"], ["BOOKOFF八王子駅北口店","八王子","八王子"], ["magi新宿西口店","新宿","新宿"], ["竜星の嵐新宿店","新宿","新宿"], ["フルコンプ新宿南口店","新宿","新宿"], ["シンソク新宿店","新宿","新宿"], ["イエローサブマリン新宿店","新宿","新宿"], ["BOOKOFF PLUS新宿駅西口店","新宿","新宿"], ["TCG ROYAL新宿本店","新宿","新宿"], ["トレカ専門店 極新宿店","新宿","新宿"], ["アメニティードリーム新宿店","新宿","新宿"], ["トレカアビス新宿店","新宿","新宿"], ["ハレツー新宿マルイメン店","新宿","新宿"], ["MINT新宿店","新宿","新宿"], ["駿河屋新宿マルイアネックス店","新宿","新宿"], ["ハレツー高田馬場店","高田馬場","高田馬場"], ["magi高田馬場店","高田馬場","高田馬場"], ["トレカショップLIG高田馬場店","高田馬場","高田馬場"], ["BOOKOFF高田馬場北店","高田馬場","高田馬場"]].map(x=>({name:x[0],area:x[1],station:x[2],memo:'候補店舗（店舗調査2026-12-14）',seed:true}));
 const yen=n=>n==null?'未取得':'¥'+Number(n).toLocaleString();
@@ -229,15 +235,14 @@ loginForm.onsubmit=async e=>{
   password.select();
  }finally{loginBtn.disabled=false;}
 };
-const doLogout=async()=>{await sb.auth.signOut();location.reload();};
 async function load(){resultCount&&(resultCount.textContent='読み込み中…');
  const [a,b,c,d,e]=await Promise.all([sb.from('items').select('*').order('name'),sb.from('store_prices').select('*'),sb.from('activity').select('*').order('created_at',{ascending:false}).limit(50),sb.from('stores').select('*').order('name'),sb.from('sales').select('*').order('sold_at',{ascending:false}).limit(100)]);
  if(a.error){grid.innerHTML='<p>読み込みエラー: '+esc(a.error.message)+'</p>';return;}
  items=a.data||[];storePrices=b.data||[];sales=(e&&e.data)||[];stores=((d&&!d.error&&d.data)?d.data:[]).slice();
  const known=new Set(stores.map(x=>x.name));SEED_STORES.forEach(x=>{if(!known.has(x.name)){stores.push(x);known.add(x.name);}});storePrices.forEach(p=>{if(p.store_name&&!known.has(p.store_name)){stores.push({name:p.store_name,area:'',station:'',memo:'買取価格の登録から追加'});known.add(p.store_name);}});
  try{JSON.parse(localStorage.getItem('pokeca_local_stores')||'[]').forEach(x=>{if(!known.has(x.name))stores.push(x);});}catch(_){}
- activity.innerHTML=(c.data||[]).map(x=>esc(new Date(x.created_at).toLocaleString('ja-JP'))+' '+esc(x.actor||'')+' '+esc(x.action||'')+' '+esc(x.detail||'')).join('<br>');
- render();renderStores();renderSales();if(currentStore)showStore(currentStore);
+ activity.innerHTML=(c.data||[]).filter(x=>x.action!=='目安箱').map(x=>esc(new Date(x.created_at).toLocaleString('ja-JP'))+' '+esc(x.actor||'')+' '+esc(x.action||'')+' '+esc(x.detail||'')).join('<br>');
+ render();renderStores();renderSales();await loadRequests();if(currentStore)showStore(currentStore);
 }
 function shopRange(it){
  const ps=storePrices.filter(p=>p.item_id===it.id&&p.buy_price!=null).map(p=>p.buy_price);
@@ -347,11 +352,6 @@ itemForm.onsubmit=async e=>{e.preventDefault();const name=itName.value.trim();if
  const {error}=await sb.from('items').insert({name,category:itCat.value,code:itCode.value.trim()||null,is_psa:itCat.value==='PSA',quantity:+itQty.value||1,updated_by:user.email});
  if(error){itemMsg.textContent='追加できませんでした: '+error.message;return;}
  await log('追加',name);itemMsg.textContent='追加しました。';itName.value=itCode.value='';itDup.innerHTML='';await load();};
-const doImport=async e=>{const f=e.target.files[0];if(!f)return;
- const data=JSON.parse(await f.text());
- if(items.length&&!confirm('既存'+items.length+'件に加えて'+data.length+'件を取り込みますか？'))return;
- for(let i=0;i<data.length;i+=100){const{error}=await sb.from('items').insert(data.slice(i,i+100));if(error){alert(error.message);return;}}
- await log('初期データ取込',data.length+'件');await load();};
 function switchTab(tab){
  document.querySelectorAll('.tabpage').forEach(x=>x.classList.toggle('active',x.id==='tab-'+tab));
  document.querySelectorAll('#bottomNav button').forEach(x=>x.classList.toggle('active',x.dataset.tab===tab));
@@ -362,7 +362,6 @@ document.querySelectorAll('[data-goto]').forEach(b=>b.onclick=()=>switchTab(b.da
 function closeDrawer(){drawer.classList.remove('open');scrim.classList.add('hidden');}
 hamburger.onclick=()=>{drawer.classList.add('open');scrim.classList.remove('hidden');};
 drawerClose.onclick=closeDrawer;scrim.onclick=closeDrawer;
-drawerLogout.onclick=doLogout;
 drawerAdd.onclick=()=>{closeDrawer();addBtn.onclick();};
 function renderSales(){
  const total=sales.reduce((sum,x)=>sum+(+x.amount||0),0);
@@ -452,6 +451,30 @@ document.querySelectorAll('[data-chip]').forEach(b=>b.onclick=()=>{chipFilter=ch
 document.getElementById('q2').oninput=renderPrice;
 document.querySelectorAll('[data-pchip]').forEach(b=>b.onclick=()=>{priceChip=b.dataset.pchip;document.querySelectorAll('[data-pchip]').forEach(x=>x.classList.toggle('on',x===b));renderPrice();});
 showAllBtn.onclick=()=>{showAll=!showAll;showAllBtn.classList.toggle('on',showAll);showAllBtn.textContent=showAll?'検索してから表示に戻す':'すべて表示';render();};
-importFile2.onchange=doImport;
+
+async function loadRequests(){
+ const r=await sb.from('requests').select('*').order('created_at',{ascending:false}).limit(100);
+ if(!r.error){reqFallback=false;requests=r.data||[];}
+ else{reqFallback=true;
+  const a=await sb.from('activity').select('*').eq('action','目安箱').order('created_at',{ascending:false}).limit(100);
+  requests=((a&&a.data)||[]).map(x=>({name:x.actor,body:x.detail,created_at:x.created_at}));
+ }
+ renderRequests();
+}
+function renderRequests(){
+ reqList.innerHTML=requests.length?requests.map(x=>`<div class="hist"><b>${esc(x.name||'名前なし')}</b> <span class="meta">${esc(new Date(x.created_at).toLocaleString('ja-JP'))}</span><div style="white-space:pre-wrap">${esc(x.body||'')}</div></div>`).join(''):'まだ要望はありません。最初の1件を書いてみてください。';
+}
+reqForm.onsubmit=async e=>{e.preventDefault();
+ const name=reqName.value.trim(),body=reqBody.value.trim();if(!body)return;
+ reqMsg.textContent='送信中…';
+ let err=null;
+ if(!reqFallback){const r=await sb.from('requests').insert({name:name||null,body});err=r.error;}
+ if(reqFallback||err){
+  const a=await sb.from('activity').insert({actor:name||'名前なし',action:'目安箱',detail:body});
+  if(a.error){reqMsg.textContent='入れられませんでした: '+a.error.message;return;}
+ }
+ reqMsg.textContent='目安箱に入れました。ありがとう！';reqBody.value='';
+ await loadRequests();
+};
 init();
 </script></body></html>
