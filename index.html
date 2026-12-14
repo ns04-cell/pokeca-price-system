@@ -21,7 +21,7 @@ details{margin:var(--s4) 0}summary{cursor:pointer;padding:var(--s3) 0;font-weigh
 .stat,.item{background:var(--card);border:2px solid #cbd5e1;border-radius:16px;padding:var(--s4);box-shadow:0 1px 3px #0002}
 .stat b{font-size:26px;display:block}.stat span{color:var(--mut);font-size:14px;font-weight:700}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(300px,100%),1fr));gap:var(--s4);margin:var(--s4) 0 0}
-.item h3{margin:0 0 var(--s2);font-size:19px;line-height:1.4}.meta{color:var(--mut);font-size:14px;font-weight:600}
+.item h3{margin:0 0 var(--s2);font-size:19px;line-height:1.4}.meta{color:var(--mut);font-size:14px;font-weight:600}.basis{margin:var(--s2) 0}.basis summary{padding:var(--s2) 0;font-size:15px;color:var(--mut)}
 .badge{display:inline-block;padding:var(--s1) var(--s3);border-radius:999px;font-size:13px;font-weight:800;background:#e2e8f0;color:#111827}
 .badge.psa{background:#7c3aed;color:#fff}.badge.sell{background:#dcfce7;color:#14532d}.badge.wait{background:#fef9c3;color:#713f12}
 .prices{display:grid;grid-template-columns:1fr 1fr;gap:var(--s3);margin:var(--s3) 0}
@@ -246,17 +246,34 @@ function shopRange(it){
  return[null,null];
 }
 
+function shopInfo(it){
+ const ps=storePrices.filter(p=>p.item_id===it.id&&p.buy_price!=null).sort((a,b)=>b.buy_price-a.buy_price);
+ if(ps.length){const top=ps[0];return{mn:Math.min(...ps.map(p=>p.buy_price)),mx:top.buy_price,label:top.store_name||'店名未登録',date:top.checked_at||'',list:ps,known:true};}
+ if(it.shop_min!=null||it.shop_max!=null){const known=!!(it.shop_name&&!/未取得|未特定/.test(it.shop_name));return{mn:it.shop_min,mx:it.shop_max??it.shop_min,label:known?it.shop_name:'店舗未特定（目安）',date:it.checked_at||'',list:[],known};}
+ return{mn:null,mx:null,label:'',date:'',list:[],known:false};
+}
+function shopTxtOf(si){return si.mx==null?'未取得':(si.mn!=null&&si.mn!==si.mx?yen(si.mn)+'〜'+yen(si.mx):yen(si.mx));}
+function fmtDate(d){if(!d)return'';const m=String(d).match(/^(\d{4})-(\d{2})-(\d{2})/);return m?+m[2]+'/'+ +m[3]:String(d);}
+function cleanSource(src){return String(src||'').replace(/[^\s/／]*\.(md|csv|json|txt|html)/gi,'').replace(/\s*[/／]\s*$/,'').replace(/^\s*[/／]\s*/,'').trim();}
+function detailHTML(it,si,d){
+ const trend=(it.price_3m&&it.mercari_price)?Math.round((it.mercari_price/it.price_3m-1)*100):null;
+ const src=cleanSource(it.source);
+ const basis=[src?'出典 '+src:'',it.checked_at?'確認 '+fmtDate(it.checked_at):'',it.notes||''].filter(Boolean).join(' ／ ');
+ let h='<div class="prices"><div class="price mercari"><span>メルカリ</span><b>'+yen(it.mercari_price)+'</b></div>'
+ +'<div class="price shop"><span>買取'+(si.mx!=null?'（'+esc(si.label)+(si.date?'・'+fmtDate(si.date):'')+'）':'')+'</span><b>'+shopTxtOf(si)+'</b></div></div>';
+ if(si.list.length>1)h+='<div class="meta">'+si.list.map(p=>esc(p.store_name||'店名未登録')+' '+yen(p.buy_price)+(p.checked_at?'（'+fmtDate(p.checked_at)+'）':'')).join('<br>')+'</div>';
+ if(d!=null)h+='<div class="diff '+(d>=0?'up':'down')+'">'+(d>=0?'買取':'メルカリ')+'が '+yen(Math.abs(d))+' 高い</div>';
+ if(trend!=null)h+='<div class="meta">3ヶ月前 '+yen(it.price_3m)+' → '+(trend>=0?'+':'')+trend+'%</div>';
+ if(basis)h+='<details class="basis"><summary>根拠を見る</summary><div class="meta">'+esc(basis)+'</div></details>';
+ return h;
+}
 function thumbHTML(it){return it.image_url?'<img class="thumb" src="'+esc(it.image_url)+'" alt="" loading="lazy">':'<span class="thumb ph" aria-hidden="true">'+esc((it.name||'?').slice(0,1))+'</span>';}
 function priceRow(it){
- const[mn,mx]=shopRange(it);const d=(it.mercari_price!=null&&mx!=null)?mx-it.mercari_price:null;
- const shopTxt=mx==null?'未取得':(mn!=null&&mn!==mx?yen(mn)+'〜'+yen(mx):yen(mx));
+ const si=shopInfo(it);const d=(it.mercari_price!=null&&si.mx!=null)?si.mx-it.mercari_price:null;
  return '<details class="prow"><summary>'+thumbHTML(it)
  +'<span class="nm">'+esc(it.name)+'<small>'+esc(it.category||'')+(it.is_psa?' / '+esc(it.grade||'PSA'):' / 通常')+(it.verdict?' / '+esc(it.verdict):'')+'</small></span>'
  +'<span class="pr">'+yen(it.mercari_price)+'<small>メルカリ</small></span></summary>'
- +'<div class="det"><div class="prices"><div class="price mercari"><span>メルカリ価格</span><b>'+yen(it.mercari_price)+'</b></div>'
- +'<div class="price shop"><span>カードショップ買取（幅）</span><b>'+shopTxt+'</b></div></div>'
- +(d!=null?'<div class="diff '+(d>=0?'up':'down')+'">'+(d>=0?'ショップ最高値が':'メルカリが')+' '+yen(Math.abs(d))+' 高い</div>':'')
- +'<div class="meta">数量 ×'+it.quantity+' / 出典: '+esc(it.source||'未取得')+' / 確認日: '+esc(it.checked_at||'未取得')+'</div></div></details>';
+ +'<div class="det">'+detailHTML(it,si,d)+'<div class="meta">数量 ×'+it.quantity+'</div></div></details>';
 }
 function renderPrice(){
  const qv=(document.getElementById('q2')?.value||'').trim().toLowerCase();
@@ -279,26 +296,17 @@ function render(){
  renderPrice();
  if(!searching){grid.innerHTML='';return;}
  grid.innerHTML=list.slice(0,60).map(it=>{
-  const[mn,mx]=shopRange(it);const d=(it.mercari_price!=null&&mx!=null)?mx-it.mercari_price:null;
-  const shopTxt=mx==null?'未取得':(mn!=null&&mn!==mx?yen(mn)+'〜'+yen(mx):yen(mx));
-  const trend=(it.price_3m&&it.mercari_price)?Math.round((it.mercari_price/it.price_3m-1)*100):null;
+  const si=shopInfo(it);const d=(it.mercari_price!=null&&si.mx!=null)?si.mx-it.mercari_price:null;const shopTxt=shopTxtOf(si);
   return `<article class="item">
    ${it.image_url?`<img src="${esc(it.image_url)}" style="width:100%;height:160px;object-fit:contain;background:#0f172a;border-radius:12px">`:''}
    <h3>${esc(it.name)}</h3>
    <div class="row"><span class="badge">${esc(it.category||'')}</span>
    ${it.is_psa?`<span class="badge psa">${esc(it.grade||'PSA')}</span>`:'<span class="badge">通常</span>'}
    ${it.verdict?`<span class="badge ${it.verdict.includes('売り時')?'sell':'wait'}">${esc(it.verdict)}</span>`:''}</div>
-   <div class="row" style="justify-content:space-between"><span>メルカリ <b style="font-size:20px">${yen(it.mercari_price)}</b></span><span>買取 <b style="font-size:20px">${shopTxt}</b></span><span class="meta">×${it.quantity}</span></div>
-   <details><summary>価格の詳細・操作</summary>
+   <div class="row" style="justify-content:space-between"><span>メルカリ <b style="font-size:20px">${yen(it.mercari_price)}</b></span><span>買取 <b style="font-size:20px">${shopTxt}</b>${si.mx!=null?`<small class="meta"> ${esc(si.label)}</small>`:''}</span><span class="meta">×${it.quantity}</span></div>
+   <details><summary>詳細・操作</summary>
    <div class="meta">${esc(it.code||'')} ${esc(it.set_name||'')} ${esc(it.condition||'')}</div>
-   <div class="prices">
-    <div class="price mercari"><span>メルカリ価格（単価）</span><b>${yen(it.mercari_price)}</b></div>
-    <div class="price shop"><span>カードショップ買取（店ごとの幅）</span><b>${shopTxt}</b></div>
-   </div>
-   ${d!=null?`<div class="diff ${d>=0?'up':'down'}">${d>=0?'ショップ最高値が':'メルカリが'} ${yen(Math.abs(d))} 高い</div>`:''}
-   ${trend!=null?`<div class="meta">3ヶ月前 ${yen(it.price_3m)} → 現在 ${trend>=0?'+':''}${trend}%</div>`:''}
-   <div class="meta">出典: ${esc(it.source||'未取得')} / 確認日: ${esc(it.checked_at||'未取得')}${it.shop_name?' / 店: '+esc(it.shop_name):''}</div>
-   ${it.notes?`<div class="meta">${esc(it.notes)}</div>`:''}
+   ${detailHTML(it,si,d)}
    <div class="row qty" style="margin-top:12px"><span>数量 ×${it.quantity}</span>
    <button class="ghost" onclick="chgQty('${it.id}',-1)">−</button>
    <button class="ghost" onclick="chgQty('${it.id}',1)">＋</button>
