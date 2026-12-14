@@ -74,13 +74,13 @@ textarea{font:inherit;border-radius:12px;border:2px solid #64748b;background:#ff
 <header><div><h1>ポケカ価格比較システム</h1><div class="sub" id="who"></div></div><button class="ghost" id="hamburger" aria-label="メニューを開く">☰</button></header>
 <main>
 <section class="tabpage active" id="tab-inventory">
-<div class="stats" id="stats"></div>
 <div class="controls">
-<input id="q" placeholder="検索（名前・型番・セット）">
-<select id="cat"><option value="">全カテゴリ</option><option>BOX</option><option>カード</option><option>PSA</option><option>デッキ</option></select>
-<select id="psa"><option value="">PSA・通常すべて</option><option value="psa">PSAのみ</option><option value="raw">通常のみ</option></select>
-<select id="sort"><option value="diff">価格差が大きい順</option><option value="mercari">メルカリ価格順</option><option value="shop">ショップ価格順</option><option value="qty">数量順</option><option value="name">名前順</option></select>
+<input id="q" placeholder="検索" aria-label="検索">
+<select id="cat"><option value="">カテゴリ</option><option>BOX</option><option>カード</option><option>PSA</option><option>デッキ</option></select>
+<select id="psa"><option value="">PSA/通常</option><option value="psa">PSAのみ</option><option value="raw">通常のみ</option></select>
+<select id="sort"><option value="diff">並び替え：価格差順</option><option value="mercari">メルカリ価格順</option><option value="shop">ショップ価格順</option><option value="qty">数量順</option><option value="name">名前順</option></select>
 </div>
+<div class="stats" id="stats"></div>
 <div class="row" id="chips" role="group" aria-label="絞り込み">
 <button class="ghost chip" data-chip="BOX">BOX</button><button class="ghost chip" data-chip="カード">カード</button><button class="ghost chip" data-chip="PSA">PSA</button><button class="ghost chip" data-chip="sell">売り時</button><button class="ghost chip" id="showAllBtn">すべて表示</button></div>
 <p class="note" id="resultCount" role="status"></p>
@@ -152,7 +152,7 @@ const cfg=window.POKECA_CONFIG;
 const sb=supabase.createClient(cfg.supabaseUrl,cfg.supabaseAnonKey);
 let items=[],storePrices=[],stores=[],sales=[],user=null,currentStore=null,showAll=false,chipFilter='',selectedArea='';
 const AREAS=['立川','橋本','八王子','新宿','府中','調布','武蔵小金井','高田馬場','稲城','多摩','多摩境','その他'];
-const SEED_STORES=[("ホビーオフ稲城矢野口店", "稲城", "矢野口"), ("トレファク稲城若葉台店", "稲城", "若葉台"), ("BOOKOFF SUPER BAZAAR多摩永山店", "多摩", "京王永山"), ("PAO堀之内店", "八王子", "京王堀之内"), ("BOOKOFF八王子堀之内店", "八王子", "京王堀之内"), ("竜星のPAO多摩境店", "多摩境", "多摩境"), ("BOOKOFFイオン橋本店", "橋本", "橋本"), ("桃太郎王国相模原橋本店", "橋本", "橋本"), ("ゼスト相模原店トレカ館", "橋本", "橋本"), ("ハレツー立川店", "立川", "立川"), ("竜星のPAO立川店", "立川", "立川"), ("BOOKOFF SUPER BAZAAR立川駅北口店", "立川", "立川"), ("駿河屋立川北口店", "立川", "立川"), ("MINT立川店", "立川", "立川"), ("ファミコンくん本店", "立川", "立川"), ("トレファクアニメラボ立川フロム中武店", "立川", "立川"), ("magi立川駅前店", "立川", "立川"), ("フルコンプ立川南口店", "立川", "立川"), ("BIGトレカ立川店", "立川", "立川"), ("イエローサブマリン立川店", "立川", "立川"), ("アメニティードリーム立川店", "立川", "立川"), ("トレカの匠立川店", "立川", "立川"), ("BOOKOFF PLUS MINANO分倍河原店", "府中", "分倍河原"), ("TOY PROUD府中店", "府中", "府中"), ("ENNDAL GAMES調布本店", "調布", "調布"), ("BOOKOFF京王国領駅前店", "調布", "国領"), ("BOOKOFF武蔵小金井店", "武蔵小金井", "武蔵小金井"), ("フルコンプ八王子本店", "八王子", "八王子"), ("magi八王子オクトーレ店", "八王子", "八王子"), ("カードウイングス八王子駅前店", "八王子", "八王子"), ("Japan TCG Center八王子駅前店", "八王子", "八王子"), ("竜星のPAO八王子店", "八王子", "八王子"), ("TCG専門店CANTRIP八王子店", "八王子", "八王子"), ("トレカショップLIG八王子店", "八王子", "八王子"), ("BOOKOFF八王子駅北口店", "八王子", "八王子"), ("magi新宿西口店", "新宿", "新宿"), ("竜星の嵐新宿店", "新宿", "新宿"), ("フルコンプ新宿南口店", "新宿", "新宿"), ("シンソク新宿店", "新宿", "新宿"), ("イエローサブマリン新宿店", "新宿", "新宿"), ("BOOKOFF PLUS新宿駅西口店", "新宿", "新宿"), ("TCG ROYAL新宿本店", "新宿", "新宿"), ("トレカ専門店 極新宿店", "新宿", "新宿"), ("アメニティードリーム新宿店", "新宿", "新宿"), ("トレカアビス新宿店", "新宿", "新宿"), ("ハレツー新宿マルイメン店", "新宿", "新宿"), ("MINT新宿店", "新宿", "新宿"), ("駿河屋新宿マルイアネックス店", "新宿", "新宿"), ("ハレツー高田馬場店", "高田馬場", "高田馬場"), ("magi高田馬場店", "高田馬場", "高田馬場"), ("トレカショップLIG高田馬場店", "高田馬場", "高田馬場"), ("BOOKOFF高田馬場北店", "高田馬場", "高田馬場")].map(x=>({name:x[0],area:x[1],station:x[2],memo:'候補店舗（店舗調査2026-12-14）',seed:true}));
+const SEED_STORES=[["ホビーオフ稲城矢野口店","稲城","矢野口"], ["トレファク稲城若葉台店","稲城","若葉台"], ["BOOKOFF SUPER BAZAAR多摩永山店","多摩","京王永山"], ["PAO堀之内店","八王子","京王堀之内"], ["BOOKOFF八王子堀之内店","八王子","京王堀之内"], ["竜星のPAO多摩境店","多摩境","多摩境"], ["BOOKOFFイオン橋本店","橋本","橋本"], ["桃太郎王国相模原橋本店","橋本","橋本"], ["ゼスト相模原店トレカ館","橋本","橋本"], ["ハレツー立川店","立川","立川"], ["竜星のPAO立川店","立川","立川"], ["BOOKOFF SUPER BAZAAR立川駅北口店","立川","立川"], ["駿河屋立川北口店","立川","立川"], ["MINT立川店","立川","立川"], ["ファミコンくん本店","立川","立川"], ["トレファクアニメラボ立川フロム中武店","立川","立川"], ["magi立川駅前店","立川","立川"], ["フルコンプ立川南口店","立川","立川"], ["BIGトレカ立川店","立川","立川"], ["イエローサブマリン立川店","立川","立川"], ["アメニティードリーム立川店","立川","立川"], ["トレカの匠立川店","立川","立川"], ["BOOKOFF PLUS MINANO分倍河原店","府中","分倍河原"], ["TOY PROUD府中店","府中","府中"], ["ENNDAL GAMES調布本店","調布","調布"], ["BOOKOFF京王国領駅前店","調布","国領"], ["BOOKOFF武蔵小金井店","武蔵小金井","武蔵小金井"], ["フルコンプ八王子本店","八王子","八王子"], ["magi八王子オクトーレ店","八王子","八王子"], ["カードウイングス八王子駅前店","八王子","八王子"], ["Japan TCG Center八王子駅前店","八王子","八王子"], ["竜星のPAO八王子店","八王子","八王子"], ["TCG専門店CANTRIP八王子店","八王子","八王子"], ["トレカショップLIG八王子店","八王子","八王子"], ["BOOKOFF八王子駅北口店","八王子","八王子"], ["magi新宿西口店","新宿","新宿"], ["竜星の嵐新宿店","新宿","新宿"], ["フルコンプ新宿南口店","新宿","新宿"], ["シンソク新宿店","新宿","新宿"], ["イエローサブマリン新宿店","新宿","新宿"], ["BOOKOFF PLUS新宿駅西口店","新宿","新宿"], ["TCG ROYAL新宿本店","新宿","新宿"], ["トレカ専門店 極新宿店","新宿","新宿"], ["アメニティードリーム新宿店","新宿","新宿"], ["トレカアビス新宿店","新宿","新宿"], ["ハレツー新宿マルイメン店","新宿","新宿"], ["MINT新宿店","新宿","新宿"], ["駿河屋新宿マルイアネックス店","新宿","新宿"], ["ハレツー高田馬場店","高田馬場","高田馬場"], ["magi高田馬場店","高田馬場","高田馬場"], ["トレカショップLIG高田馬場店","高田馬場","高田馬場"], ["BOOKOFF高田馬場北店","高田馬場","高田馬場"]].map(x=>({name:x[0],area:x[1],station:x[2],memo:'候補店舗（店舗調査2026-12-14）',seed:true}));
 const yen=n=>n==null?'未取得':'¥'+Number(n).toLocaleString();
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 async function init(){
@@ -220,10 +220,7 @@ function render(){
  const diff=it=>{const[,mx]=shopRange(it);return(it.mercari_price!=null&&mx!=null)?mx-it.mercari_price:-1e18};
  list.sort((a,b)=>sort.value==='name'?a.name.localeCompare(b.name,'ja'):sort.value==='qty'?b.quantity-a.quantity:sort.value==='mercari'?(b.mercari_price||0)-(a.mercari_price||0):sort.value==='shop'?(shopRange(b)[1]||0)-(shopRange(a)[1]||0):diff(b)-diff(a));
  const totalMercari=items.reduce((s,it)=>s+(it.mercari_price||0)*it.quantity,0);
- stats.innerHTML=`<div class="stat"><span>アイテム</span><b>${items.length}種</b></div>
- <div class="stat"><span>総数量</span><b>${items.reduce((s,i)=>s+i.quantity,0).toLocaleString()}点</b></div>
- <div class="stat"><span>メルカリ相場合計（価格取得分）</span><b>${yen(totalMercari)}</b></div>
- <div class="stat"><span>価格取得済み</span><b>${items.filter(i=>i.mercari_price!=null).length}種</b></div>`;
+ stats.innerHTML=`<div class="stat" style="grid-column:1/-1;padding:10px 14px"><b style="font-size:18px;display:inline">${items.length}種・${items.reduce((sum,i)=>sum+i.quantity,0).toLocaleString()}点・相場 ${yen(totalMercari)}</b></div>`;
  resultCount.textContent=searching?list.length+'件を表示中（全'+items.length+'種）':'検索・絞り込みで結果を表示します';
  if(!searching){
   const sell=items.filter(i=>(i.verdict||'').includes('売り時')).slice(0,6);
@@ -339,7 +336,7 @@ function renderStores(){
  storeGrid.innerHTML=list.map(st=>{
   const ps=storePrices.filter(p=>p.store_name===st.name);
   const dates=[...new Set(ps.map(p=>p.checked_at).filter(Boolean))].sort().reverse();
-  return `<button class="item store" onclick="showStore('${esc(st.name).replace(/'/g,"\\'")}')"><h3>${esc(st.name)}</h3><div class="meta">${esc(st.area||'')} ${st.station?'／ '+esc(st.station)+'駅':''}</div><div class="meta">${esc(st.memo||'')}</div><div class="meta">買取価格 ${ps.length}件${dates.length?' ／ 最新の買取表 '+esc(dates[0]):' ／ 買取表未登録'}</div></button>`;
+  return `<button class="item store" onclick="showStore('${esc(st.name).replace(/'/g,"\\'")}')"><h3>${esc(st.name)}</h3><div class="meta">${esc(st.area||'')} ${st.station?'／ '+esc(st.station)+'駅':''}</div><div class="meta">買取価格 ${ps.length}件${dates.length?' ／ 最新の買取表 '+esc(dates[0]):' ／ 買取表未登録'}</div></button>`;
  }).join('')||'<p>該当する店舗がありません。</p>';
 }
 storeQ.oninput=renderStores;
