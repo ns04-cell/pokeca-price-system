@@ -56,6 +56,7 @@ form.card .hint{font-size:14px;color:var(--mut);font-weight:600}
 form.card button[type=submit]{padding:var(--s4);font-size:19px;width:100%}
 textarea{font:inherit;border-radius:12px;border:2px solid #64748b;background:#fff;color:var(--tx);padding:var(--s3) var(--s4)}
 .store{cursor:pointer;text-align:left;width:100%}
+.buyRow{display:flex;align-items:baseline;justify-content:space-between;gap:var(--s3);padding:var(--s3) 0;border-bottom:1px solid #e5e7eb}.buyRow:last-of-type{border-bottom:0}.buyRow .bn{flex:1;min-width:0;line-height:1.45}.buyRow .bp{flex:0 0 auto;text-align:right;font-weight:800;white-space:nowrap}.backBtn{width:100%;padding:var(--s4);font-size:18px;margin:0 0 var(--s4)}.storeHead{display:flex;align-items:flex-start;justify-content:space-between;gap:var(--s3)}.storeHead h3{margin:0;font-size:22px;line-height:1.35}.storeHead .closeBtn{margin:0;flex:0 0 auto}
 .hist{border-left:4px solid #d97706;padding:var(--s3) var(--s4);margin:0 0 var(--s3);background:#fffbeb;border-radius:0 10px 10px 0;color:#111827}
 p{margin:var(--s2) 0}.note{margin:var(--s3) 0}.tabpage>*:first-child{margin-top:0}#storeDetail{margin-top:var(--s4)}#salesList{margin-top:var(--s4)}
 @media(min-width:472px){#login{margin-left:auto;margin-right:auto}}
@@ -129,7 +130,7 @@ p{margin:var(--s2) 0}.note{margin:var(--s3) 0}.tabpage>*:first-child{margin-top:
 <button class="genre on" data-pchip=""><b>すべて</b><span data-count=""></span></button></div>
 <p class="note" id="priceCount" role="status"></p>
 <div id="priceGrid"></div></section>
-<section class="tabpage" id="tab-shops"><h2>カードショップ</h2>
+<section class="tabpage" id="tab-shops"><div id="storeListWrap"><h2>カードショップ</h2>
 
 <div class="row" id="areaChips" role="group" aria-label="場所で絞り込み"></div>
 <p class="note" id="storeCount" role="status"></p>
@@ -144,8 +145,8 @@ p{margin:var(--s2) 0}.note{margin:var(--s3) 0}.tabpage>*:first-child{margin-top:
 <label>メモ<textarea id="stMemo" placeholder="例：BOX買取が強い／営業時間 10:00〜21:00" rows="2"></textarea></label>
 <button type="submit">この店舗を登録する</button><span class="note" id="storeMsg" role="status"></span></form>
 
-<div class="grid" id="storeGrid"></div>
-<div id="storeDetail"></div></section>
+<div class="grid" id="storeGrid"></div></div>
+<div id="storeDetail" class="hidden"></div></section>
 <section class="tabpage" id="tab-sales"><h2>売却記録</h2>
 <div class="stat" style="margin-bottom:16px"><span>売上合計</span><b id="salesTotal">¥0</b><span id="salesCount"></span></div>
 <button id="saleFormToggle" style="width:100%;padding:16px;font-size:18px" aria-expanded="false">＋ 売却を記録（レシート写真つき）</button>
@@ -190,7 +191,7 @@ const cfg=window.POKECA_CONFIG;
 const sb=supabase.createClient(cfg.supabaseUrl,cfg.supabaseAnonKey);
 let items=[],storePrices=[],stores=[],sales=[],requests=[],reqFallback=false,user=null,currentStore=null,showAll=false,chipFilter='',selectedArea='',priceChip='';
 const AREAS=['立川','橋本','八王子','新宿','府中','調布','武蔵小金井','高田馬場','稲城','多摩','多摩境','その他'];
-const SEED_STORES=[["ホビーオフ稲城矢野口店","稲城","矢野口"], ["トレファク稲城若葉台店","稲城","若葉台"], ["BOOKOFF SUPER BAZAAR多摩永山店","多摩","京王永山"], ["PAO堀之内店","八王子","京王堀之内"], ["BOOKOFF八王子堀之内店","八王子","京王堀之内"], ["竜星のPAO多摩境店","多摩境","多摩境"], ["BOOKOFFイオン橋本店","橋本","橋本"], ["桃太郎王国相模原橋本店","橋本","橋本"], ["ゼスト相模原店トレカ館","橋本","橋本"], ["ハレツー立川店","立川","立川"], ["竜星のPAO立川店","立川","立川"], ["BOOKOFF SUPER BAZAAR立川駅北口店","立川","立川"], ["駿河屋立川北口店","立川","立川"], ["MINT立川店","立川","立川"], ["ファミコンくん本店","立川","立川"], ["トレファクアニメラボ立川フロム中武店","立川","立川"], ["magi立川駅前店","立川","立川"], ["フルコンプ立川南口店","立川","立川"], ["BIGトレカ立川店","立川","立川"], ["イエローサブマリン立川店","立川","立川"], ["アメニティードリーム立川店","立川","立川"], ["トレカの匠立川店","立川","立川"], ["BOOKOFF PLUS MINANO分倍河原店","府中","分倍河原"], ["TOY PROUD府中店","府中","府中"], ["ENNDAL GAMES調布本店","調布","調布"], ["BOOKOFF京王国領駅前店","調布","国領"], ["BOOKOFF武蔵小金井店","武蔵小金井","武蔵小金井"], ["フルコンプ八王子本店","八王子","八王子"], ["magi八王子オクトーレ店","八王子","八王子"], ["カードウイングス八王子駅前店","八王子","八王子"], ["Japan TCG Center八王子駅前店","八王子","八王子"], ["竜星のPAO八王子店","八王子","八王子"], ["TCG専門店CANTRIP八王子店","八王子","八王子"], ["トレカショップLIG八王子店","八王子","八王子"], ["BOOKOFF八王子駅北口店","八王子","八王子"], ["magi新宿西口店","新宿","新宿"], ["竜星の嵐新宿店","新宿","新宿"], ["フルコンプ新宿南口店","新宿","新宿"], ["シンソク新宿店","新宿","新宿"], ["イエローサブマリン新宿店","新宿","新宿"], ["BOOKOFF PLUS新宿駅西口店","新宿","新宿"], ["TCG ROYAL新宿本店","新宿","新宿"], ["トレカ専門店 極新宿店","新宿","新宿"], ["アメニティードリーム新宿店","新宿","新宿"], ["トレカアビス新宿店","新宿","新宿"], ["ハレツー新宿マルイメン店","新宿","新宿"], ["MINT新宿店","新宿","新宿"], ["駿河屋新宿マルイアネックス店","新宿","新宿"], ["ハレツー高田馬場店","高田馬場","高田馬場"], ["magi高田馬場店","高田馬場","高田馬場"], ["トレカショップLIG高田馬場店","高田馬場","高田馬場"], ["BOOKOFF高田馬場北店","高田馬場","高田馬場"]].map(x=>({name:x[0],area:x[1],station:x[2],memo:'候補店舗（店舗調査2026-12-14）',seed:true}));
+const SEED_STORES=[["ホビーオフ稲城矢野口店","稲城","矢野口"], ["トレファク稲城若葉台店","稲城","若葉台"], ["BOOKOFF SUPER BAZAAR多摩永山店","多摩","京王永山"], ["PAO堀之内店","八王子","京王堀之内"], ["BOOKOFF八王子堀之内店","八王子","京王堀之内"], ["竜星のPAO多摩境店","多摩境","多摩境"], ["BOOKOFFイオン橋本店","橋本","橋本"], ["桃太郎王国相模原橋本店","橋本","橋本"], ["ゼスト相模原店トレカ館","橋本","橋本"], ["ハレツー立川店","立川","立川"], ["竜星のPAO立川店","立川","立川"], ["BOOKOFF SUPER BAZAAR立川駅北口店","立川","立川"], ["駿河屋立川北口店","立川","立川"], ["MINT立川店","立川","立川"], ["ファミコンくん本店","立川","立川"], ["トレファクアニメラボ立川フロム中武店","立川","立川"], ["magi立川駅前店","立川","立川"], ["フルコンプ立川南口店","立川","立川"], ["BIGトレカ立川店","立川","立川"], ["イエローサブマリン立川店","立川","立川"], ["アメニティードリーム立川店","立川","立川"], ["トレカの匠立川店","立川","立川"], ["BOOKOFF PLUS MINANO分倍河原店","府中","分倍河原"], ["TOY PROUD府中店","府中","府中"], ["ENNDAL GAMES調布本店","調布","調布"], ["BOOKOFF京王国領駅前店","調布","国領"], ["BOOKOFF武蔵小金井店","武蔵小金井","武蔵小金井"], ["フルコンプ八王子本店","八王子","八王子"], ["magi八王子オクトーレ店","八王子","八王子"], ["カードウイングス八王子駅前店","八王子","八王子"], ["Japan TCG Center八王子駅前店","八王子","八王子"], ["竜星のPAO八王子店","八王子","八王子"], ["TCG専門店CANTRIP八王子店","八王子","八王子"], ["トレカショップLIG八王子店","八王子","八王子"], ["BOOKOFF八王子駅北口店","八王子","八王子"], ["magi新宿西口店","新宿","新宿"], ["竜星の嵐新宿店","新宿","新宿"], ["フルコンプ新宿南口店","新宿","新宿"], ["シンソク新宿店","新宿","新宿"], ["イエローサブマリン新宿店","新宿","新宿"], ["BOOKOFF PLUS新宿駅西口店","新宿","新宿"], ["TCG ROYAL新宿本店","新宿","新宿"], ["トレカ専門店 極新宿店","新宿","新宿"], ["アメニティードリーム新宿店","新宿","新宿"], ["トレカアビス新宿店","新宿","新宿"], ["ハレツー新宿マルイメン店","新宿","新宿"], ["MINT新宿店","新宿","新宿"], ["駿河屋新宿マルイアネックス店","新宿","新宿"], ["ハレツー高田馬場店","高田馬場","高田馬場"], ["magi高田馬場店","高田馬場","高田馬場"], ["トレカショップLIG高田馬場店","高田馬場","高田馬場"], ["BOOKOFF高田馬場北店","高田馬場","高田馬場"]].map(x=>({name:x[0],area:x[1],station:x[2],memo:'',seed:true}));
 const yen=n=>n==null?'未取得':'¥'+Number(n).toLocaleString();
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 async function init(){
@@ -239,7 +240,7 @@ async function load(){resultCount&&(resultCount.textContent='読み込み中…'
  const [a,b,c,d,e]=await Promise.all([sb.from('items').select('*').order('name'),sb.from('store_prices').select('*'),sb.from('activity').select('*').order('created_at',{ascending:false}).limit(50),sb.from('stores').select('*').order('name'),sb.from('sales').select('*').order('sold_at',{ascending:false}).limit(100)]);
  if(a.error){grid.innerHTML='<p>読み込みエラー: '+esc(a.error.message)+'</p>';return;}
  items=a.data||[];storePrices=b.data||[];sales=(e&&e.data)||[];stores=((d&&!d.error&&d.data)?d.data:[]).slice();
- const known=new Set(stores.map(x=>x.name));SEED_STORES.forEach(x=>{if(!known.has(x.name)){stores.push(x);known.add(x.name);}});storePrices.forEach(p=>{if(p.store_name&&!known.has(p.store_name)){stores.push({name:p.store_name,area:'',station:'',memo:'買取価格の登録から追加'});known.add(p.store_name);}});
+ const known=new Set(stores.map(x=>x.name));SEED_STORES.forEach(x=>{if(!known.has(x.name)){stores.push(x);known.add(x.name);}});storePrices.forEach(p=>{if(p.store_name&&!known.has(p.store_name)){stores.push({name:p.store_name,area:'',station:'',memo:''});known.add(p.store_name);}});
  try{JSON.parse(localStorage.getItem('pokeca_local_stores')||'[]').forEach(x=>{if(!known.has(x.name))stores.push(x);});}catch(_){}
  activity.innerHTML=(c.data||[]).filter(x=>x.action!=='目安箱').map(x=>esc(new Date(x.created_at).toLocaleString('ja-JP'))+' '+esc(x.actor||'')+' '+esc(x.action||'')+' '+esc(x.detail||'')).join('<br>');
  render();renderStores();renderSales();await loadRequests();if(currentStore)showStore(currentStore);
@@ -357,8 +358,8 @@ function switchTab(tab){
  document.querySelectorAll('#bottomNav button').forEach(x=>x.classList.toggle('active',x.dataset.tab===tab));
  closeDrawer();window.scrollTo({top:0});
 }
-document.querySelectorAll('#bottomNav button').forEach(b=>b.onclick=()=>switchTab(b.dataset.tab));
-document.querySelectorAll('[data-goto]').forEach(b=>b.onclick=()=>switchTab(b.dataset.goto));
+document.querySelectorAll('#bottomNav button').forEach(b=>b.onclick=()=>{if(b.dataset.tab==='shops')closeStore();switchTab(b.dataset.tab);});
+document.querySelectorAll('[data-goto]').forEach(b=>b.onclick=()=>{if(b.dataset.goto==='shops')closeStore();switchTab(b.dataset.goto);});
 function closeDrawer(){drawer.classList.remove('open');scrim.classList.add('hidden');}
 hamburger.onclick=()=>{drawer.classList.add('open');scrim.classList.remove('hidden');};
 drawerClose.onclick=closeDrawer;scrim.onclick=closeDrawer;
@@ -389,7 +390,7 @@ function renderStores(){
  if(!stArea.options.length||stArea.options.length<3)stArea.innerHTML='<option value="">選択してください</option>'+AREAS.map(a=>`<option>${a}</option>`).join('');
  const qv=(storeQ.value||'').toLowerCase();
  const list=stores.filter(st=>(!selectedArea||(selectedArea==='その他'?!AREAS.slice(0,-1).includes(st.area):st.area===selectedArea))&&(!qv||(st.name+' '+(st.area||'')+' '+(st.station||'')).toLowerCase().includes(qv)));
- storeCount.textContent=(selectedArea?selectedArea+'：':'')+list.length+'店を表示中。登録済みの店はタップで詳細へ。無ければ下の「登録」から追加してください。';
+ storeCount.textContent=(selectedArea?selectedArea+'：':'')+list.length+'店';
  storeGrid.innerHTML=list.map(st=>{
   const ps=storePrices.filter(p=>p.store_name===st.name);
   const dates=[...new Set(ps.map(p=>p.checked_at).filter(Boolean))].sort().reverse();
@@ -415,13 +416,45 @@ storeForm.onsubmit=async e=>{
  }else storeMsg.textContent='登録しました。';
  await log('店舗登録',st.name);stName.value=stArea.value=stStation.value=stMemo.value='';storeForm.classList.add('hidden');storeFormToggle.textContent='＋ カードショップを登録';await load();switchTab('shops');
 };
+
+function buyName(p){
+ const it=items.find(i=>i.id===p.item_id);
+ if(it)return it.name+(it.code?'（'+it.code+'）':'');
+ if(p.item_name)return p.item_name;
+ let s=String(p.source||'').trim();
+ if(/写真保管|価格未抽出/.test(s))return '買取表の写真';
+ s=s.replace(/\s*写真[:：]\s*\S+$/,'').trim();
+ // 「店名買取表2026-12-12：カード名（型番）」→ カード名だけ
+ const m=s.match(/買取表[^：:]*[：:]\s*(.+)$/);
+ if(m)s=m[1].trim();
+ else if(/[：:]/.test(s)&&/(買取|公式|投稿|20\d\d[-/])/.test(s.split(/[：:]/)[0]))s=s.split(/[：:]/).slice(1).join('：').trim();
+ else if(s.includes('／')){const head=s.split('／')[0].trim();if(head&&!/(買取表|公式|店頭|出典)/.test(head))s=head;}
+ s=s.replace(/（[^）]*(型番|画像|欠け|未抽出|写真保管)[^）]*）/g,'').trim();
+ if(!s||/^(買取表|店頭買取表|公式X|公式サイト|出典)$/.test(s)||/写真保管|価格未抽出/.test(s))return p.buy_price==null?'買取表の写真':'カード名未記録';
+ return s;
+}
+function buySourceLabel(src){
+ let s=String(src||'').trim().replace(/\s*写真[:：]\s*\S+$/,'');
+ const m=s.match(/^(.*?買取表[^：:]*?)[：:]/);
+ if(m)s=m[1].trim();
+ else if(/[：:]/.test(s)&&/(公式|投稿|20\d\d[-/])/.test(s.split(/[：:]/)[0]))s=s.split(/[：:]/)[0].trim();
+ s=s.replace(/（[^）]*(写真保管|価格未抽出)[^）]*）/g,'').trim();
+ return cleanSource(s);
+}
+window.closeStore=()=>{
+ currentStore=null;
+ storeDetail.innerHTML='';storeDetail.classList.add('hidden');
+ storeListWrap.classList.remove('hidden');
+};
 window.showStore=name=>{
  currentStore=name;switchTab('shops');
  const st=stores.find(x=>x.name===name)||{name};
  const ps=storePrices.filter(p=>p.store_name===name).slice().sort((a,b)=>String(b.checked_at||'').localeCompare(String(a.checked_at||'')));
  const byDate={};ps.forEach(p=>{(byDate[p.checked_at||'日付未記録']??=[]).push(p);});
  const today=new Date().toISOString().slice(0,10);
- storeDetail.innerHTML=`<button class="closeBtn" onclick="storeDetail.innerHTML='';document.getElementById('shops').scrollIntoView({behavior:'smooth'})">✕ 閉じる</button><h3>${esc(name)}</h3><div class="meta">${esc(st.area||'')} ${st.station?'／ '+esc(st.station)+'駅':''} ${esc(st.memo||'')}</div>
+ const memo=/候補店舗|店舗調査|買取価格の登録/.test(st.memo||'')?'':(st.memo||'');
+ storeListWrap.classList.add('hidden');storeDetail.classList.remove('hidden');
+ storeDetail.innerHTML=`<button class="backBtn" onclick="closeStore();window.scrollTo({top:0})">← 一覧へ戻る</button><div class="storeHead"><h3>${esc(name)}</h3><button class="closeBtn" onclick="closeStore();window.scrollTo({top:0})">✕ 閉じる</button></div><div class="meta">${esc(st.area||'')} ${st.station?'／ '+esc(st.station)+'駅':''} ${esc(memo)}</div>
  <button id="buyFormToggle" style="width:100%;margin:16px 0;padding:16px;font-size:18px" aria-expanded="false">＋ 買取表を追加</button>
  <form class="card hidden" id="buyForm"><b>買取表を追加</b>
  <label class="note">買取表の日付<input type="date" id="bfDate" value="${today}" required></label>
@@ -431,8 +464,8 @@ window.showStore=name=>{
  <input id="bfPhoto" type="url" placeholder="買取表の写真URL（任意）">
  <input id="bfSource" placeholder="出典（例：店頭買取表／公式X）">
  <button type="submit">この日付の買取表として追加</button></form>
- <h4>買取表（日付ごと）</h4>
- ${Object.keys(byDate).length?Object.entries(byDate).map(([d,rows],idx)=>{const srcs=[...new Set(rows.map(p=>p.source).filter(Boolean))];const photos=[...new Set(rows.map(p=>p.photo_url).filter(Boolean))];return `<details class="hist" ${idx===0?'open':''}><summary class="toggleSum"><span class="sumTxt">${esc(d)} の買取表（${rows.length}件）</span><span class="sumState"></span><span class="chev">▼</span></summary>${rows.slice().sort((a,b)=>(b.buy_price||0)-(a.buy_price||0)).map(p=>{const it=items.find(i=>i.id===p.item_id);const nm=it?it.name:(p.item_name||String(p.source||'').split('／')[0]||'アイテム');return `<div style="display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px solid #e5e7eb"><span>${esc(nm)}</span><b>${yen(p.buy_price)}</b></div>`}).join('')}${photos.map(u=>`<div style="margin-top:8px"><a href="${esc(u)}" target="_blank" rel="noopener">買取表の写真を見る</a></div>`).join('')}${srcs.length?`<details class="basis"><summary>出典</summary><p class="note">${srcs.map(esc).join('<br>')}</p></details>`:''}</details>`}).join(''):'<p class="note">まだ買取表がありません。</p>'}`;
+ <h4>買取表</h4>
+ ${Object.keys(byDate).length?Object.entries(byDate).map(([d,rows],idx)=>{const srcs=[...new Set(rows.map(p=>buySourceLabel(p.source)).filter(Boolean))];const photos=[...new Set(rows.map(p=>p.photo_url).filter(Boolean))];return `<details class="hist" ${idx===0?'open':''}><summary class="toggleSum"><span class="sumTxt">${esc(d)}（${rows.length}件）</span><span class="sumState"></span><span class="chev">▼</span></summary>${rows.slice().sort((a,b)=>(b.buy_price||0)-(a.buy_price||0)).map(p=>`<div class="buyRow"><span class="bn">${esc(buyName(p))}</span><span class="bp">${p.buy_price==null?'写真のみ':yen(p.buy_price)}</span></div>`).join('')}${photos.map(u=>`<div style="margin-top:8px"><a href="${esc(u)}" target="_blank" rel="noopener">買取表の写真を見る</a></div>`).join('')}${srcs.length?`<details class="basis"><summary>出典</summary><p class="note">${srcs.map(esc).join('<br>')}</p></details>`:''}</details>`}).join(''):'<p class="note">まだ買取表がありません。</p>'}<button class="backBtn" onclick="closeStore();window.scrollTo({top:0})">← 一覧へ戻る</button>`;
  buyFormToggle.onclick=()=>{const open=buyForm.classList.toggle('hidden')===false;buyFormToggle.setAttribute('aria-expanded',open);buyFormToggle.textContent=open?'閉じる':'＋ 買取表を追加';};
  buyForm.onsubmit=async ev=>{
   ev.preventDefault();
@@ -444,7 +477,7 @@ window.showStore=name=>{
   if(error){alert('追加できませんでした: '+error.message);return;}
   await log('買取表追加',name+' '+bfDate.value+' '+bfItem.value+' '+bfPrice.value+'円');await load();
  };
- storeDetail.scrollIntoView({behavior:'smooth'});
+ window.scrollTo({top:0});
 };
 
 document.querySelectorAll('[data-chip]').forEach(b=>b.onclick=()=>{chipFilter=chipFilter===b.dataset.chip?'':b.dataset.chip;document.querySelectorAll('[data-chip]').forEach(x=>x.classList.toggle('on',x.dataset.chip===chipFilter));render();});
