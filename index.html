@@ -27,12 +27,22 @@ button.ghost{background:var(--card);color:var(--tx);border:1px solid var(--line)
 .diff{font-weight:700}.up{color:var(--good)}.down{color:var(--bad)}
 .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.qty button{padding:4px 12px}
 #login{max-width:420px;margin:10vh auto;background:var(--card);padding:24px;border-radius:20px;border:1px solid var(--line)}
-#login input{width:100%;margin:10px 0}#login button{width:100%}
+#login .pw-wrap{display:flex;gap:8px;margin:14px 0}
+#login .pw-wrap input{flex:1;min-width:0;padding:14px 12px;font-size:18px}
+#login .pw-wrap button{flex:0 0 auto;padding:0 14px}
+#login>button{width:100%;padding:14px;font-size:17px}
+#login button:disabled{opacity:.6}
 .hidden{display:none!important}.note{font-size:12px;color:var(--mut);line-height:1.6}
 </style></head><body>
-<div id="login"><h1>ポケカ価格比較</h1><p class="sub">家族共有・ログイン必須。在庫データはログインした家族だけが見られます。</p>
-<input id="email" type="email" placeholder="メールアドレス" autocomplete="email">
-<button id="sendLink">ログインリンクを送る</button><p id="loginMsg" class="note"></p></div>
+<div id="login"><h1>ポケカ価格比較</h1><p class="sub">家族共通パスワードを入れてください。在庫データはパスワードを知っている家族だけが見られます。</p>
+<form id="loginForm">
+<div class="pw-wrap">
+<input id="password" type="password" placeholder="パスワード" autocomplete="current-password" enterkeyhint="go" required>
+<button type="button" class="ghost" id="togglePw" aria-label="パスワードを表示">表示</button>
+</div>
+<button type="submit" id="loginBtn">入る</button>
+</form>
+<p id="loginMsg" class="note" role="status"></p></div>
 
 <div id="app" class="hidden">
 <header><h1>ポケカ価格比較システム</h1><div class="sub" id="who"></div></header>
@@ -62,10 +72,42 @@ async function init(){
  if(data.session){user=data.session.user;showApp();await load();}
  sb.auth.onAuthStateChange(async(_,s)=>{if(s){user=s.user;showApp();await load();}});
 }
-function showApp(){login.classList.add('hidden');app.classList.remove('hidden');who.textContent=user.email+' でログイン中';}
-sendLink.onclick=async()=>{
- const {error}=await sb.auth.signInWithOtp({email:email.value,options:{emailRedirectTo:location.href}});
- loginMsg.textContent=error?('エラー: '+error.message):'メールにログインリンクを送りました。リンクを開いてください。';
+function showApp(){login.classList.add('hidden');app.classList.remove('hidden');who.textContent='家族共有でログイン中';}
+const FAMILY_EMAIL='n.shungo04@gmail.com';
+togglePw.onclick=()=>{
+ const show=password.type==='password';
+ password.type=show?'text':'password';
+ togglePw.textContent=show?'隠す':'表示';
+ togglePw.setAttribute('aria-label',show?'パスワードを隠す':'パスワードを表示');
+ password.focus();
+};
+loginForm.onsubmit=async e=>{
+ e.preventDefault();
+ const pw=password.value;
+ if(!pw)return;
+ loginBtn.disabled=true;loginMsg.textContent='確認中…';
+ try{
+  // 既存の家族アカウントでログインを試す
+  let {data,error}=await sb.auth.signInWithPassword({email:FAMILY_EMAIL,password:pw});
+  if(error){
+   // 初回のみ：アカウントがまだ無ければこのパスワードで作成する
+   const su=await sb.auth.signUp({email:FAMILY_EMAIL,password:pw});
+   if(su.error)throw error;
+   // 既存アカウントの場合、signUpはidentities空のダミー応答を返す（＝パスワード違い）
+   if(su.data.user&&Array.isArray(su.data.user.identities)&&su.data.user.identities.length===0)throw error;
+   if(su.data.session){data=su.data;}
+   else{
+    // メール確認が必要な設定の場合、作成後に改めてログインを試す
+    const retry=await sb.auth.signInWithPassword({email:FAMILY_EMAIL,password:pw});
+    if(retry.error)throw new Error('初回登録はできましたが、メール確認が必要な設定になっています。管理者に確認してください。');
+    data=retry.data;
+   }
+  }
+  if(data&&data.user){user=data.user;password.value='';showApp();await load();}
+ }catch(err){
+  loginMsg.textContent='パスワードが違います。もう一度入れてください。';
+  password.select();
+ }finally{loginBtn.disabled=false;}
 };
 logout.onclick=async()=>{await sb.auth.signOut();location.reload();};
 async function load(){
