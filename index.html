@@ -57,7 +57,7 @@ form.card button[type=submit]{padding:var(--s4);font-size:19px;width:100%}
 textarea{font:inherit;border-radius:12px;border:2px solid #64748b;background:#fff;color:var(--tx);padding:var(--s3) var(--s4)}
 .store{cursor:pointer;text-align:left;width:100%}
 .buyRow{display:flex;align-items:baseline;justify-content:space-between;gap:var(--s3);padding:var(--s3) 0;border-bottom:1px solid #e5e7eb}.buyRow:last-of-type{border-bottom:0}.buyRow .bn{flex:1;min-width:0;line-height:1.45}.buyRow .bp{flex:0 0 auto;text-align:right;font-weight:800;white-space:nowrap}.backBtn{width:100%;padding:var(--s4);font-size:18px;margin:0 0 var(--s4)}.storeHead{display:flex;align-items:flex-start;justify-content:space-between;gap:var(--s3)}.storeHead h3{margin:0;font-size:22px;line-height:1.35}.storeHead .closeBtn{margin:0;flex:0 0 auto}
-.hist{border-left:4px solid #d97706;padding:var(--s3) var(--s4);margin:0 0 var(--s3);background:#fffbeb;border-radius:0 10px 10px 0;color:#111827}
+.buyPhotoWrap{margin:0 0 var(--s3)}.buyPhoto{width:100%;border:2px solid #94a3b8;border-radius:12px;cursor:pointer;background:#fff}.buyPhotoWrap figcaption{margin-top:var(--s1);font-weight:700}@media(min-width:760px){.compare{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:var(--s4);align-items:start}.compare .buyPhotoWrap{position:sticky;top:96px}}.hist{border-left:4px solid #d97706;padding:var(--s3) var(--s4);margin:0 0 var(--s3);background:#fffbeb;border-radius:0 10px 10px 0;color:#111827}
 p{margin:var(--s2) 0}.note{margin:var(--s3) 0}.tabpage>*:first-child{margin-top:0}#storeDetail{margin-top:var(--s4)}#salesList{margin-top:var(--s4)}
 @media(min-width:472px){#login{margin-left:auto;margin-right:auto}}
 
@@ -159,7 +159,7 @@ p{margin:var(--s2) 0}.note{margin:var(--s3) 0}.tabpage>*:first-child{margin-top:
 
 <button type="submit">この売却を記録する</button><span class="note" id="saleMsg" role="status"></span></form>
 <div id="salesList" class="note" style="margin-top:16px">読み込み中…</div></section>
-<div id="photoModal" class="hidden" style="position:fixed;inset:0;background:#000d;z-index:80;display:flex;align-items:center;justify-content:center;padding:16px"><img id="photoModalImg" style="max-width:100%;max-height:90vh;border-radius:12px" alt="レシート写真"><button id="photoModalClose" style="position:absolute;top:16px;right:16px">閉じる</button></div>
+<div id="photoModal" class="hidden" style="position:fixed;inset:0;background:#000d;z-index:80;display:flex;align-items:center;justify-content:center;padding:16px"><img id="photoModalImg" style="max-width:100%;max-height:90vh;border-radius:12px" alt="写真（タップで閉じる）"><button id="photoModalClose" style="position:absolute;top:16px;right:16px">閉じる</button></div>
 <section class="tabpage" id="tab-history"><h2>更新履歴</h2><div id="activity" class="note"></div></section>
 <section class="tabpage" id="tab-requests"><h2>📮 目安箱</h2>
 <p class="note">「こういう機能がほしい」「ここ直して」を家族みんなで書けます。</p>
@@ -461,17 +461,18 @@ window.showStore=name=>{
  <input id="bfItem" list="itemNames" placeholder="アイテム名（在庫から選択・入力）" required>
  <datalist id="itemNames">${items.map(i=>`<option value="${esc(i.name)}">`).join('')}</datalist>
  <input id="bfPrice" type="number" inputmode="numeric" placeholder="買取価格（円）" required>
- <input id="bfPhoto" type="url" placeholder="買取表の写真URL（任意）">
+ <label class="note">買取表の写真（任意・金額確認用）<input type="file" id="bfPhotoFile" accept="image/*"></label><input id="bfPhoto" type="url" placeholder="買取表の写真URL（任意）">
  <input id="bfSource" placeholder="出典（例：店頭買取表／公式X）">
  <button type="submit">この日付の買取表として追加</button></form>
  <h4>買取表</h4>
- ${Object.keys(byDate).length?Object.entries(byDate).map(([d,rows],idx)=>{const srcs=[...new Set(rows.map(p=>buySourceLabel(p.source)).filter(Boolean))];const photos=[...new Set(rows.map(p=>p.photo_url).filter(Boolean))];return `<details class="hist" ${idx===0?'open':''}><summary class="toggleSum"><span class="sumTxt">${esc(d)}（${rows.length}件）</span><span class="sumState"></span><span class="chev">▼</span></summary>${rows.slice().sort((a,b)=>(b.buy_price||0)-(a.buy_price||0)).map(p=>`<div class="buyRow"><span class="bn">${esc(buyName(p))}</span><span class="bp">${p.buy_price==null?'写真のみ':yen(p.buy_price)}</span></div>`).join('')}${photos.map(u=>`<div style="margin-top:8px"><a href="${esc(u)}" target="_blank" rel="noopener">買取表の写真を見る</a></div>`).join('')}${srcs.length?`<details class="basis"><summary>出典</summary><p class="note">${srcs.map(esc).join('<br>')}</p></details>`:''}</details>`}).join(''):'<p class="note">まだ買取表がありません。</p>'}<button class="backBtn" onclick="closeStore();window.scrollTo({top:0})">← 一覧へ戻る</button>`;
+ ${Object.keys(byDate).length?Object.entries(byDate).map(([d,rows],idx)=>{const srcs=[...new Set(rows.map(p=>buySourceLabel(p.source)).filter(Boolean))];const photos=[...new Set(rows.map(p=>p.photo_url).filter(Boolean))];const epos=rows.some(p=>/エポス/.test(p.source||''));const photoHtml=photos.length?photos.map(u=>`<figure class="buyPhotoWrap"><img class="buyPhoto" src="${esc(u)}" alt="買取表の写真" loading="lazy" onclick="showPhoto(this.src)"><figcaption class="meta">買取表の写真（タップで拡大）${epos?'／登録価格はエポスカード提示5%アップ後です（写真の価格×1.05）':''}</figcaption></figure>`).join(''):'<p class="meta">買取表の写真は未登録です</p>';const listHtml=rows.slice().sort((a,b)=>(b.buy_price||0)-(a.buy_price||0)).map(p=>`<div class="buyRow"><span class="bn">${esc(buyName(p))}</span><span class="bp">${p.buy_price==null?'写真のみ':yen(p.buy_price)+(epos?`<small class="meta" style="display:block;font-weight:600">写真 ${yen(Math.round(p.buy_price/1.05))}</small>`:'')}</span></div>`).join('');return `<details class="hist" ${idx===0?'open':''}><summary class="toggleSum"><span class="sumTxt">${esc(d)}（${rows.length}件）${photos.length?' 📷':''}</span><span class="sumState"></span><span class="chev">▼</span></summary><div class="compare"><div>${photoHtml}</div><div>${listHtml}</div></div>${srcs.length?`<details class="basis"><summary>出典</summary><p class="note">${srcs.map(esc).join('<br>')}</p></details>`:''}</details>`}).join(''):'<p class="note">まだ買取表がありません。</p>'}<button class="backBtn" onclick="closeStore();window.scrollTo({top:0})">← 一覧へ戻る</button>`;
  buyFormToggle.onclick=()=>{const open=buyForm.classList.toggle('hidden')===false;buyFormToggle.setAttribute('aria-expanded',open);buyFormToggle.textContent=open?'閉じる':'＋ 買取表を追加';};
  buyForm.onsubmit=async ev=>{
   ev.preventDefault();
   const it=items.find(i=>i.name===bfItem.value.trim());
   const row={item_id:it?it.id:null,store_name:name,buy_price:+bfPrice.value,checked_at:bfDate.value,source:bfSource.value.trim()||'買取表',updated_by:user.email};
   if(bfPhoto.value.trim())row.photo_url=bfPhoto.value.trim();
+  if(bfPhotoFile.files[0])row.photo_url=await fileToDataUrl(bfPhotoFile.files[0]);
   let {error}=await sb.from('store_prices').insert(row);
   if(error&&row.photo_url){delete row.photo_url;row.source+=' 写真:'+bfPhoto.value.trim();({error}=await sb.from('store_prices').insert(row));}
   if(error){alert('追加できませんでした: '+error.message);return;}
