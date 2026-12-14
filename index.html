@@ -5,22 +5,22 @@
 <script src="config.js?v=20261214-2"></script>
 <style>
 :root{--bg:#f4f6f8;--card:#ffffff;--line:#94a3b8;--tx:#111827;--mut:#334155;--acc:#facc15;--good:#166534;--bad:#b91c1c;--blue:#1d4ed8}
-*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif;background:var(--bg);color:var(--tx);font-size:17px;line-height:1.65}
+*{box-sizing:border-box;max-width:100%}html,body{overflow-x:hidden;width:100%}img{max-width:100%}body{margin:0;font-family:system-ui,-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif;background:var(--bg);color:var(--tx);font-size:17px;line-height:1.65}
 header{position:sticky;top:0;background:#ffffff; padding:14px 16px;border-bottom:2px solid var(--line);z-index:5}
 h1{font-size:23px;margin:0;line-height:1.3}h2{font-size:22px}.sub{color:var(--mut);font-size:15px;margin-top:4px;font-weight:600}
 main{max-width:1100px;margin:auto;padding:16px}
-input,select,button,textarea{font:inherit;border-radius:12px;border:2px solid #64748b;background:#fff;color:var(--tx);padding:12px 14px;font-size:17px}
+input,select,button,textarea{min-width:0;font:inherit;border-radius:12px;border:2px solid #64748b;background:#fff;color:var(--tx);padding:12px 14px;font-size:17px}
 input::placeholder,textarea::placeholder{color:#475569;opacity:1}
 button{background:var(--acc);color:#111;border:2px solid #854d0e;font-weight:800;cursor:pointer}
 button.ghost{background:#fff;color:var(--tx);border:2px solid #64748b}
 button,input,select{min-height:52px}.chip{border-radius:999px;padding:12px 18px}.chip.on{background:#111827;color:#fff;border-color:#111827}
 details{margin-top:10px}summary{cursor:pointer;padding:12px 0;font-weight:800;font-size:17px}
-.controls{display:grid;grid-template-columns:2fr 1fr 1fr 1fr;gap:10px;margin:14px 0}
-@media(max-width:700px){.controls{grid-template-columns:1fr 1fr}}
+.controls{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr) minmax(0,1fr) minmax(0,1fr);gap:10px;margin:14px 0}.controls>*{min-width:0;width:100%}
+@media(max-width:700px){.controls{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}#q{grid-column:1/-1}main{padding:12px}.grid{grid-template-columns:minmax(0,1fr)}}
 .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
 .stat,.item{background:var(--card);border:2px solid #cbd5e1;border-radius:16px;padding:16px;box-shadow:0 1px 3px #0002}
 .stat b{font-size:26px;display:block}.stat span{color:var(--mut);font-size:14px;font-weight:700}
-.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px;margin-top:14px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(300px,100%),1fr));gap:12px;margin-top:14px}
 .item h3{margin:0 0 4px;font-size:19px;line-height:1.4}.meta{color:var(--mut);font-size:14px;font-weight:600}
 .badge{display:inline-block;padding:3px 10px;border-radius:999px;font-size:13px;font-weight:800;background:#e2e8f0;color:#111827}
 .badge.psa{background:#7c3aed;color:#fff}.badge.sell{background:#dcfce7;color:#14532d}.badge.wait{background:#fef9c3;color:#713f12}
@@ -28,7 +28,7 @@ details{margin-top:10px}summary{cursor:pointer;padding:12px 0;font-weight:800;fo
 .price{background:#f1f5f9;border:1px solid #cbd5e1;border-radius:12px;padding:12px}.price span{font-size:13px;color:var(--mut);display:block;font-weight:800}
 .price b{font-size:21px}.mercari b{color:var(--blue)}.shop b{color:#92400e}
 .diff{font-weight:800;font-size:17px}.up{color:var(--good)}.down{color:var(--bad)}
-.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.qty button{padding:4px 12px}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;min-width:0}.row>*{min-width:0}.qty button{padding:4px 12px}
 #login{max-width:440px;margin:10vh auto;background:var(--card);padding:26px;border-radius:20px;border:2px solid #cbd5e1}
 #login .pw-wrap{display:flex;gap:8px;margin:14px 0}
 #login .pw-wrap input{flex:1;min-width:0;padding:14px 12px;font-size:19px}
@@ -86,32 +86,32 @@ textarea{font:inherit;border-radius:12px;border:2px solid #64748b;background:#ff
 <p class="note" id="resultCount" role="status"></p>
 <div class="row"><button class="ghost" id="addBtn" aria-expanded="false">＋ カード・アイテムを追加</button></div>
 <form class="card hidden" id="itemForm"><b style="font-size:20px">カード・アイテムを追加</b>
-<p class="hint" style="margin:0">まず名前で検索して、既に登録がないか確認してください。既にある場合は下に出るので、数量を増やすだけにしてください。</p>
+<p class="hint" style="margin:0">既存登録は入力中に表示されます</p>
 <label>名前を検索・入力 <span class="req">必須</span><input id="itName" placeholder="例：バトルパートナーズ／リザードンex" required autocomplete="off"></label>
 <div id="itDup" class="note" role="status"></div>
 <label>カテゴリ<select id="itCat"><option>カード</option><option>BOX</option><option>PSA</option><option>デッキ</option></select></label>
 <label>型番<input id="itCode" placeholder="例：SV9 132/100（任意）"></label>
 <label>数量<input id="itQty" type="number" inputmode="numeric" value="1" min="1"></label>
 <button type="submit">このアイテムを追加する</button><span class="note" id="itemMsg" role="status"></span></form>
-<p class="note">価格の見方：メルカリ＝相場価格（手取りは手数料10%・送料を引いて別途判断）。カードショップ＝店ごとに違うため買取価格の幅「○円〜○円」で表示。PSAと通常は分けて表示し、混ぜて比較しません。価格には出典・確認日を付け、未取得は「未取得」と明示します。</p>
+<details><summary>価格の見方</summary><p class="note">メルカリ＝相場価格（手取りは手数料10%・送料を引いて別途判断）。カードショップ＝店ごとに違うため買取価格の幅「○円〜○円」で表示。PSAと通常は分けて表示し、混ぜて比較しません。価格には出典・確認日を付け、未取得は「未取得」と明示します。</p></details>
 <div class="grid" id="grid"></div>
 </section>
-<section class="tabpage" id="tab-price"><h2>価格比較</h2><p class="note">メルカリ価格とカードショップ買取（店ごとの幅）を並べ、差が大きい順に表示します。PSAと通常は分けて表示します。</p><div class="grid" id="priceGrid"></div></section>
+<section class="tabpage" id="tab-price"><h2>価格比較</h2><div class="grid" id="priceGrid"></div></section>
 <section class="tabpage" id="tab-shops"><h2>カードショップ</h2>
-<p class="note">まず場所を選ぶと、その場所で登録済みの店が一覧で出ます。無い店だけ「登録」から追加してください。</p>
+
 <div class="row" id="areaChips" role="group" aria-label="場所で絞り込み"></div>
 <p class="note" id="storeCount" role="status"></p>
 <input id="storeQ" placeholder="店舗検索（店名・エリア・駅）" style="width:100%">
 <button id="storeFormToggle" style="width:100%;margin:12px 0;padding:16px;font-size:18px" aria-expanded="false">＋ カードショップを登録</button>
 <form class="card hidden" id="storeForm"><b style="font-size:20px">＋ カードショップを登録する</b>
-<p class="hint" style="margin:0">店名だけ入れれば登録できます。エリア・駅・メモは分かる範囲でOKです。</p>
+<p class="hint" style="margin:0">店名だけでOK</p>
 <label>店舗名 <span class="req">必須</span><input id="stName" placeholder="例：カードラボ立川店" required autocomplete="off"></label>
 <div id="stDup" class="note" role="status"></div>
 <label>エリア（場所）<select id="stArea"><option value="">選択してください</option></select></label>
 <label>最寄り駅<input id="stStation" placeholder="例：立川駅"></label>
 <label>メモ<textarea id="stMemo" placeholder="例：BOX買取が強い／営業時間 10:00〜21:00" rows="2"></textarea></label>
 <button type="submit">この店舗を登録する</button><span class="note" id="storeMsg" role="status"></span></form>
-<p class="note">下の一覧は候補店舗です。タップすると店舗詳細が開き、日付付きで買取表を追加できます。</p>
+
 <div class="grid" id="storeGrid"></div>
 <div id="storeDetail"></div></section>
 <section class="tabpage" id="tab-sales"><h2>売却記録</h2>
@@ -123,7 +123,7 @@ textarea{font:inherit;border-radius:12px;border:2px solid #64748b;background:#ff
 <label>売却先<input id="saleChannel" placeholder="例：メルカリ／店名" value="メルカリ"></label>
 <label>売却日<input id="saleDate" type="date"></label>
 <label>レシート写真（任意）<input id="salePhoto" type="file" accept="image/*"></label>
-<p class="hint" style="margin:0">写真は縮小して保存し、家族全員が見られます。一覧では小さく表示され、タップで拡大します。</p>
+
 <button type="submit">この売却を記録する</button><span class="note" id="saleMsg" role="status"></span></form>
 <div id="salesList" class="note" style="margin-top:12px">読み込み中…</div></section>
 <div id="photoModal" class="hidden" style="position:fixed;inset:0;background:#000d;z-index:80;display:flex;align-items:center;justify-content:center;padding:16px"><img id="photoModalImg" style="max-width:100%;max-height:90vh;border-radius:12px" alt="レシート写真"><button id="photoModalClose" style="position:absolute;top:16px;right:16px">閉じる</button></div>
@@ -227,7 +227,7 @@ function render(){
  resultCount.textContent=searching?list.length+'件を表示中（全'+items.length+'種）':'検索・絞り込みで結果を表示します';
  if(!searching){
   const sell=items.filter(i=>(i.verdict||'').includes('売り時')).slice(0,6);
-  grid.innerHTML='<div class="item"><h3>まず検索してください</h3><p class="note">名前・型番・セット名で検索するか、上のチップ（BOX／カード／PSA／売り時）で絞り込むと結果が出ます。全'+items.length+'種を一度に出さないので、スマホでも軽く使えます。</p></div>'
+  grid.innerHTML='<div class="item"><h3>検索かチップで絞り込んでください</h3></div>'
    +(sell.length?'<div class="item"><h3>売り時ピックアップ</h3>'+sell.map(i=>'<div class="row" style="justify-content:space-between"><span>'+esc(i.name)+'</span><b>'+yen(i.mercari_price)+'</b></div>').join('')+'<button class="ghost chip" onclick="document.querySelector(\'[data-chip=sell]\').click()">売り時をすべて見る</button></div>':'');
   priceGrid.innerHTML=grid.innerHTML;return;
  }
@@ -241,6 +241,8 @@ function render(){
    <div class="row"><span class="badge">${esc(it.category||'')}</span>
    ${it.is_psa?`<span class="badge psa">${esc(it.grade||'PSA')}</span>`:'<span class="badge">通常</span>'}
    ${it.verdict?`<span class="badge ${it.verdict.includes('売り時')?'sell':'wait'}">${esc(it.verdict)}</span>`:''}</div>
+   <div class="row" style="justify-content:space-between"><b style="font-size:21px">${yen(it.mercari_price)}</b><span class="meta">×${it.quantity}</span></div>
+   <details><summary>価格の詳細・操作</summary>
    <div class="meta">${esc(it.code||'')} ${esc(it.set_name||'')} ${esc(it.condition||'')}</div>
    <div class="prices">
     <div class="price mercari"><span>メルカリ価格（単価）</span><b>${yen(it.mercari_price)}</b></div>
@@ -250,7 +252,7 @@ function render(){
    ${trend!=null?`<div class="meta">3ヶ月前 ${yen(it.price_3m)} → 現在 ${trend>=0?'+':''}${trend}%</div>`:''}
    <div class="meta">出典: ${esc(it.source||'未取得')} / 確認日: ${esc(it.checked_at||'未取得')}${it.shop_name?' / 店: '+esc(it.shop_name):''}</div>
    ${it.notes?`<div class="meta">${esc(it.notes)}</div>`:''}
-   <details><summary>数量・価格・売却の操作</summary><div class="row qty" style="margin-top:10px"><span>数量 ×${it.quantity}</span>
+   <div class="row qty" style="margin-top:10px"><span>数量 ×${it.quantity}</span>
    <button class="ghost" onclick="chgQty('${it.id}',-1)">−</button>
    <button class="ghost" onclick="chgQty('${it.id}',1)">＋</button>
    <button class="ghost" onclick="editPrice('${it.id}')">価格編集</button>
