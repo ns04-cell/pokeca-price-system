@@ -82,7 +82,7 @@ textarea{font:inherit;border-radius:12px;border:2px solid #64748b;background:#ff
 </div>
 <div class="stats" id="stats"></div>
 <div class="row" id="chips" role="group" aria-label="絞り込み">
-<button class="ghost chip" data-chip="BOX">BOX</button><button class="ghost chip" data-chip="カード">カード</button><button class="ghost chip" data-chip="PSA">PSA</button><button class="ghost chip" data-chip="sell">売り時</button><button class="ghost chip" id="showAllBtn">すべて表示</button></div>
+<button class="ghost chip" data-chip="BOX">BOX</button><button class="ghost chip" data-chip="カード">シングル</button><button class="ghost chip" data-chip="PSA">PSA</button><button class="ghost chip" data-chip="sell">売り時</button><button class="ghost chip" id="showAllBtn">すべて</button></div>
 <p class="note" id="resultCount" role="status"></p>
 <div class="row"><button class="ghost" id="addBtn" aria-expanded="false">＋ カード・アイテムを追加</button></div>
 <form class="card hidden" id="itemForm"><b style="font-size:20px">カード・アイテムを追加</b>
@@ -238,7 +238,7 @@ function render(){
    <div class="row"><span class="badge">${esc(it.category||'')}</span>
    ${it.is_psa?`<span class="badge psa">${esc(it.grade||'PSA')}</span>`:'<span class="badge">通常</span>'}
    ${it.verdict?`<span class="badge ${it.verdict.includes('売り時')?'sell':'wait'}">${esc(it.verdict)}</span>`:''}</div>
-   <div class="row" style="justify-content:space-between"><b style="font-size:21px">${yen(it.mercari_price)}</b><span class="meta">×${it.quantity}</span></div>
+   <div class="row" style="justify-content:space-between"><span>メルカリ <b style="font-size:20px">${yen(it.mercari_price)}</b></span><span>買取 <b style="font-size:20px">${shopTxt}</b></span><span class="meta">×${it.quantity}</span></div>
    <details><summary>価格の詳細・操作</summary>
    <div class="meta">${esc(it.code||'')} ${esc(it.set_name||'')} ${esc(it.condition||'')}</div>
    <div class="prices">
