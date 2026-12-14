@@ -84,18 +84,30 @@ textarea{font:inherit;border-radius:12px;border:2px solid #64748b;background:#ff
 <div class="row" id="chips" role="group" aria-label="絞り込み">
 <button class="ghost chip" data-chip="BOX">BOX</button><button class="ghost chip" data-chip="カード">カード</button><button class="ghost chip" data-chip="PSA">PSA</button><button class="ghost chip" data-chip="sell">売り時</button><button class="ghost chip" id="showAllBtn">すべて表示</button></div>
 <p class="note" id="resultCount" role="status"></p>
-<div class="row"><button class="ghost" id="addBtn">＋ アイテム追加</button></div>
+<div class="row"><button class="ghost" id="addBtn" aria-expanded="false">＋ カード・アイテムを追加</button></div>
+<form class="card hidden" id="itemForm"><b style="font-size:20px">カード・アイテムを追加</b>
+<p class="hint" style="margin:0">まず名前で検索して、既に登録がないか確認してください。既にある場合は下に出るので、数量を増やすだけにしてください。</p>
+<label>名前を検索・入力 <span class="req">必須</span><input id="itName" placeholder="例：バトルパートナーズ／リザードンex" required autocomplete="off"></label>
+<div id="itDup" class="note" role="status"></div>
+<label>カテゴリ<select id="itCat"><option>カード</option><option>BOX</option><option>PSA</option><option>デッキ</option></select></label>
+<label>型番<input id="itCode" placeholder="例：SV9 132/100（任意）"></label>
+<label>数量<input id="itQty" type="number" inputmode="numeric" value="1" min="1"></label>
+<button type="submit">このアイテムを追加する</button><span class="note" id="itemMsg" role="status"></span></form>
 <p class="note">価格の見方：メルカリ＝相場価格（手取りは手数料10%・送料を引いて別途判断）。カードショップ＝店ごとに違うため買取価格の幅「○円〜○円」で表示。PSAと通常は分けて表示し、混ぜて比較しません。価格には出典・確認日を付け、未取得は「未取得」と明示します。</p>
 <div class="grid" id="grid"></div>
 </section>
 <section class="tabpage" id="tab-price"><h2>価格比較</h2><p class="note">メルカリ価格とカードショップ買取（店ごとの幅）を並べ、差が大きい順に表示します。PSAと通常は分けて表示します。</p><div class="grid" id="priceGrid"></div></section>
 <section class="tabpage" id="tab-shops"><h2>カードショップ</h2>
+<p class="note">まず場所を選ぶと、その場所で登録済みの店が一覧で出ます。無い店だけ「登録」から追加してください。</p>
+<div class="row" id="areaChips" role="group" aria-label="場所で絞り込み"></div>
+<p class="note" id="storeCount" role="status"></p>
 <input id="storeQ" placeholder="店舗検索（店名・エリア・駅）" style="width:100%">
 <button id="storeFormToggle" style="width:100%;margin:12px 0;padding:16px;font-size:18px" aria-expanded="false">＋ カードショップを登録</button>
 <form class="card hidden" id="storeForm"><b style="font-size:20px">＋ カードショップを登録する</b>
 <p class="hint" style="margin:0">店名だけ入れれば登録できます。エリア・駅・メモは分かる範囲でOKです。</p>
 <label>店舗名 <span class="req">必須</span><input id="stName" placeholder="例：カードラボ立川店" required autocomplete="off"></label>
-<label>エリア<input id="stArea" placeholder="例：立川"></label>
+<div id="stDup" class="note" role="status"></div>
+<label>エリア（場所）<select id="stArea"><option value="">選択してください</option></select></label>
 <label>最寄り駅<input id="stStation" placeholder="例：立川駅"></label>
 <label>メモ<textarea id="stMemo" placeholder="例：BOX買取が強い／営業時間 10:00〜21:00" rows="2"></textarea></label>
 <button type="submit">この店舗を登録する</button><span class="note" id="storeMsg" role="status"></span></form>
@@ -126,7 +138,8 @@ textarea{font:inherit;border-radius:12px;border:2px solid #64748b;background:#ff
 <script>
 const cfg=window.POKECA_CONFIG;
 const sb=supabase.createClient(cfg.supabaseUrl,cfg.supabaseAnonKey);
-let items=[],storePrices=[],stores=[],sales=[],user=null,currentStore=null,showAll=false,chipFilter='';
+let items=[],storePrices=[],stores=[],sales=[],user=null,currentStore=null,showAll=false,chipFilter='',selectedArea='';
+const AREAS=['立川','橋本','八王子','新宿','府中','調布','武蔵小金井','高田馬場','稲城','多摩','多摩境','その他'];
 const SEED_STORES=[("ホビーオフ稲城矢野口店", "稲城", "矢野口"), ("トレファク稲城若葉台店", "稲城", "若葉台"), ("BOOKOFF SUPER BAZAAR多摩永山店", "多摩", "京王永山"), ("PAO堀之内店", "八王子", "京王堀之内"), ("BOOKOFF八王子堀之内店", "八王子", "京王堀之内"), ("竜星のPAO多摩境店", "多摩境", "多摩境"), ("BOOKOFFイオン橋本店", "橋本", "橋本"), ("桃太郎王国相模原橋本店", "橋本", "橋本"), ("ゼスト相模原店トレカ館", "橋本", "橋本"), ("ハレツー立川店", "立川", "立川"), ("竜星のPAO立川店", "立川", "立川"), ("BOOKOFF SUPER BAZAAR立川駅北口店", "立川", "立川"), ("駿河屋立川北口店", "立川", "立川"), ("MINT立川店", "立川", "立川"), ("ファミコンくん本店", "立川", "立川"), ("トレファクアニメラボ立川フロム中武店", "立川", "立川"), ("magi立川駅前店", "立川", "立川"), ("フルコンプ立川南口店", "立川", "立川"), ("BIGトレカ立川店", "立川", "立川"), ("イエローサブマリン立川店", "立川", "立川"), ("アメニティードリーム立川店", "立川", "立川"), ("トレカの匠立川店", "立川", "立川"), ("BOOKOFF PLUS MINANO分倍河原店", "府中", "分倍河原"), ("TOY PROUD府中店", "府中", "府中"), ("ENNDAL GAMES調布本店", "調布", "調布"), ("BOOKOFF京王国領駅前店", "調布", "国領"), ("BOOKOFF武蔵小金井店", "武蔵小金井", "武蔵小金井"), ("フルコンプ八王子本店", "八王子", "八王子"), ("magi八王子オクトーレ店", "八王子", "八王子"), ("カードウイングス八王子駅前店", "八王子", "八王子"), ("Japan TCG Center八王子駅前店", "八王子", "八王子"), ("竜星のPAO八王子店", "八王子", "八王子"), ("TCG専門店CANTRIP八王子店", "八王子", "八王子"), ("トレカショップLIG八王子店", "八王子", "八王子"), ("BOOKOFF八王子駅北口店", "八王子", "八王子"), ("magi新宿西口店", "新宿", "新宿"), ("竜星の嵐新宿店", "新宿", "新宿"), ("フルコンプ新宿南口店", "新宿", "新宿"), ("シンソク新宿店", "新宿", "新宿"), ("イエローサブマリン新宿店", "新宿", "新宿"), ("BOOKOFF PLUS新宿駅西口店", "新宿", "新宿"), ("TCG ROYAL新宿本店", "新宿", "新宿"), ("トレカ専門店 極新宿店", "新宿", "新宿"), ("アメニティードリーム新宿店", "新宿", "新宿"), ("トレカアビス新宿店", "新宿", "新宿"), ("ハレツー新宿マルイメン店", "新宿", "新宿"), ("MINT新宿店", "新宿", "新宿"), ("駿河屋新宿マルイアネックス店", "新宿", "新宿"), ("ハレツー高田馬場店", "高田馬場", "高田馬場"), ("magi高田馬場店", "高田馬場", "高田馬場"), ("トレカショップLIG高田馬場店", "高田馬場", "高田馬場"), ("BOOKOFF高田馬場北店", "高田馬場", "高田馬場")].map(x=>({name:x[0],area:x[1],station:x[2],memo:'候補店舗（店舗調査2026-12-14）',seed:true}));
 const yen=n=>n==null?'未取得':'¥'+Number(n).toLocaleString();
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -255,10 +268,16 @@ window.recordSale=async id=>{const it=items.find(i=>i.id===id);
  await sb.from('sales').insert({item_id:id,item_name:it.name,quantity:1,amount:+amt,channel:ch,updated_by:user.email});
  await sb.from('items').update({quantity:Math.max(0,it.quantity-1),updated_by:user.email}).eq('id',id);
  await log('売却',it.name+' '+amt+'円 '+ch);await load();};
-addBtn.onclick=async()=>{const name=prompt('アイテム名');if(!name)return;
- const category=prompt('カテゴリ（BOX/カード/PSA/デッキ）','カード');
- await sb.from('items').insert({name,category,is_psa:category==='PSA',quantity:1,updated_by:user.email});
- await log('追加',name);await load();};
+addBtn.onclick=()=>{const open=itemForm.classList.toggle('hidden')===false;addBtn.setAttribute('aria-expanded',open);addBtn.textContent=open?'閉じる':'＋ カード・アイテムを追加';if(open)itName.focus();};
+function checkItemDup(){const v=normName(itName.value);if(v.length<2){itDup.innerHTML='';return;}
+ const hits=items.filter(it=>{const n=normName(it.name);return n===v||n.includes(v)||v.includes(n);}).slice(0,6);
+ itDup.innerHTML=hits.length?'⚠ 既に登録があるかもしれません：<br>'+hits.map(it=>`<span class="badge">${esc(it.name)} ${esc(it.code||'')} ×${it.quantity}</span>`).join(' ')+'<br>同じものなら追加せず、在庫で数量を＋してください。':'✓ 同じ名前の登録は見つかりませんでした。';}
+itName.oninput=checkItemDup;
+itemForm.onsubmit=async e=>{e.preventDefault();const name=itName.value.trim();if(!name)return;
+ if(items.some(it=>normName(it.name)===normName(name)&&normName(it.code)===normName(itCode.value))){itemMsg.textContent='⚠ 同じ名前・型番が既に登録されています。重複追加はしませんでした。';checkItemDup();return;}
+ const {error}=await sb.from('items').insert({name,category:itCat.value,code:itCode.value.trim()||null,is_psa:itCat.value==='PSA',quantity:+itQty.value||1,updated_by:user.email});
+ if(error){itemMsg.textContent='追加できませんでした: '+error.message;return;}
+ await log('追加',name);itemMsg.textContent='追加しました。';itName.value=itCode.value='';itDup.innerHTML='';await load();};
 const doImport=async e=>{const f=e.target.files[0];if(!f)return;
  const data=JSON.parse(await f.text());
  if(items.length&&!confirm('既存'+items.length+'件に加えて'+data.length+'件を取り込みますか？'))return;
@@ -280,8 +299,12 @@ function renderSales(){
  salesList.innerHTML=sales.length?sales.map(x=>`<div class="hist"><b>${esc(x.item_name||'')}</b> ${yen(x.amount)}<div class="meta">${esc(x.sold_at||'')} / ${esc(x.channel||'')} ×${x.quantity||1} ${esc(x.notes||'')}</div></div>`).join(''):'売却記録はまだありません。在庫タブの「売却記録」から登録できます。';
 }
 function renderStores(){
+ areaChips.innerHTML=['',...AREAS].map(a=>`<button class="ghost chip ${selectedArea===a?'on':''}" data-area="${a}">${a||'すべて'}</button>`).join('');
+ areaChips.querySelectorAll('[data-area]').forEach(b=>b.onclick=()=>{selectedArea=b.dataset.area;if(selectedArea&&selectedArea!=='その他')stArea.value=selectedArea;renderStores();});
+ if(!stArea.options.length||stArea.options.length<3)stArea.innerHTML='<option value="">選択してください</option>'+AREAS.map(a=>`<option>${a}</option>`).join('');
  const qv=(storeQ.value||'').toLowerCase();
- const list=stores.filter(st=>!qv||(st.name+' '+(st.area||'')+' '+(st.station||'')).toLowerCase().includes(qv));
+ const list=stores.filter(st=>(!selectedArea||(selectedArea==='その他'?!AREAS.slice(0,-1).includes(st.area):st.area===selectedArea))&&(!qv||(st.name+' '+(st.area||'')+' '+(st.station||'')).toLowerCase().includes(qv)));
+ storeCount.textContent=(selectedArea?selectedArea+'：':'')+list.length+'店を表示中。登録済みの店はタップで詳細へ。無ければ下の「登録」から追加してください。';
  storeGrid.innerHTML=list.map(st=>{
   const ps=storePrices.filter(p=>p.store_name===st.name);
   const dates=[...new Set(ps.map(p=>p.checked_at).filter(Boolean))].sort().reverse();
@@ -289,11 +312,17 @@ function renderStores(){
  }).join('')||'<p>該当する店舗がありません。</p>';
 }
 storeQ.oninput=renderStores;
+const normName=x=>String(x||'').toLowerCase().replace(/[\s　・]/g,'');
+function checkStoreDup(){const v=normName(stName.value);if(v.length<2){stDup.innerHTML='';return;}
+ const hits=stores.filter(st=>{const n=normName(st.name);return n===v||n.includes(v)||v.includes(n);}).slice(0,5);
+ stDup.innerHTML=hits.length?'⚠ 似た店が既にあります。重複でなければそのまま登録できます：<br>'+hits.map(st=>`<button type="button" class="ghost chip" onclick="showStore('${esc(st.name).replace(/'/g,"\\'")}')">${esc(st.name)}（${esc(st.area||'')}）</button>`).join(' '):'✓ 同じ名前の店は見つかりませんでした。';}
+stName.oninput=checkStoreDup;
 storeFormToggle.onclick=()=>{const open=storeForm.classList.toggle('hidden')===false;storeFormToggle.setAttribute('aria-expanded',open);storeFormToggle.textContent=open?'閉じる':'＋ カードショップを登録';if(open)stName.focus();};
 storeForm.onsubmit=async e=>{
  e.preventDefault();
  const st={name:stName.value.trim(),area:stArea.value.trim(),station:stStation.value.trim(),memo:stMemo.value.trim()};
  if(!st.name)return;
+ if(stores.some(x=>normName(x.name)===normName(st.name))){storeMsg.textContent='⚠ 同じ名前の店が既に登録されています。上の候補から詳細を開いてください。';checkStoreDup();return;}
  const {error}=await sb.from('stores').insert({...st,updated_by:user.email});
  if(error){
   const local=JSON.parse(localStorage.getItem('pokeca_local_stores')||'[]');local.push(st);localStorage.setItem('pokeca_local_stores',JSON.stringify(local));
