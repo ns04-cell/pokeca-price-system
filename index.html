@@ -21,7 +21,7 @@ details{margin:var(--s4) 0}summary{cursor:pointer;padding:var(--s3) 0;font-weigh
 .stat,.item{background:var(--card);border:2px solid #cbd5e1;border-radius:16px;padding:var(--s4);box-shadow:0 1px 3px #0002}
 .stat b{font-size:26px;display:block}.stat span{color:var(--mut);font-size:14px;font-weight:700}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(300px,100%),1fr));gap:var(--s4);margin:var(--s4) 0 0}
-.item h3{margin:0 0 var(--s2);font-size:19px;line-height:1.4}.meta{color:var(--mut);font-size:14px;font-weight:600}.basis{margin:var(--s2) 0}.basis summary{padding:var(--s2) 0;font-size:15px;color:var(--mut)}
+.item h3{margin:0 0 var(--s2);font-size:19px;line-height:1.4}.meta{color:var(--mut);font-size:14px;font-weight:600}.closeBtn{display:flex;align-items:center;gap:8px;min-height:44px;padding:8px 16px;margin:0 0 var(--s3) auto;border:2px solid #94a3b8;border-radius:999px;background:#f1f5f9;color:var(--tx);font-weight:800;font-size:16px}.chev{flex:0 0 auto;width:36px;height:36px;display:grid;place-items:center;border:2px solid #94a3b8;border-radius:50%;background:#f1f5f9;font-size:15px}details[open]>.toggleSum .chev{transform:rotate(180deg)}.toggleSum{display:flex;align-items:center;gap:var(--s3)}.toggleSum .sumTxt{flex:1}.sumState{color:var(--mut);font-size:14px;font-weight:800}details[open]>.toggleSum .sumState::before{content:'開いています'}details:not([open])>.toggleSum .sumState::before{content:'タップで開く'}.item h3{cursor:pointer}.basis{margin:var(--s2) 0}.basis summary{padding:var(--s2) 0;font-size:15px;color:var(--mut)}
 .badge{display:inline-block;padding:var(--s1) var(--s3);border-radius:999px;font-size:13px;font-weight:800;background:#e2e8f0;color:#111827}
 .badge.psa{background:#7c3aed;color:#fff}.badge.sell{background:#dcfce7;color:#14532d}.badge.wait{background:#fef9c3;color:#713f12}
 .prices{display:grid;grid-template-columns:1fr 1fr;gap:var(--s3);margin:var(--s3) 0}
@@ -270,10 +270,10 @@ function detailHTML(it,si,d){
 function thumbHTML(it){return it.image_url?'<img class="thumb" src="'+esc(it.image_url)+'" alt="" loading="lazy">':'<span class="thumb ph" aria-hidden="true">'+esc((it.name||'?').slice(0,1))+'</span>';}
 function priceRow(it){
  const si=shopInfo(it);const d=(it.mercari_price!=null&&si.mx!=null)?si.mx-it.mercari_price:null;
- return '<details class="prow"><summary>'+thumbHTML(it)
+ return '<details class="prow"><summary class="toggleSum">'+thumbHTML(it)
  +'<span class="nm">'+esc(it.name)+'<small>'+esc(it.category||'')+(it.is_psa?' / '+esc(it.grade||'PSA'):' / 通常')+(it.verdict?' / '+esc(it.verdict):'')+'</small></span>'
- +'<span class="pr">'+yen(it.mercari_price)+'<small>メルカリ</small></span></summary>'
- +'<div class="det">'+detailHTML(it,si,d)+'<div class="meta">数量 ×'+it.quantity+'</div></div></details>';
+ +'<span class="pr">'+yen(it.mercari_price)+'<small>メルカリ</small></span><span class="chev" aria-hidden="true">▼</span></summary>'
+ +'<div class="det"><button type="button" class="closeBtn" onclick="event.preventDefault();const d=this.closest(\'details\');d.removeAttribute(\'open\');d.querySelector(\'summary\')?.scrollIntoView({block:\'nearest\',behavior:\'smooth\'})">✕ 閉じる</button>'+detailHTML(it,si,d)+'<div class="meta">数量 ×'+it.quantity+'</div></div></details>';
 }
 function renderPrice(){
  const qv=(document.getElementById('q2')?.value||'').trim().toLowerCase();
@@ -299,12 +299,12 @@ function render(){
   const si=shopInfo(it);const d=(it.mercari_price!=null&&si.mx!=null)?si.mx-it.mercari_price:null;const shopTxt=shopTxtOf(si);
   return `<article class="item">
    ${it.image_url?`<img src="${esc(it.image_url)}" style="width:100%;height:160px;object-fit:contain;background:#0f172a;border-radius:12px">`:''}
-   <h3>${esc(it.name)}</h3>
+   <h3 onclick="const d=this.closest('.item').querySelector('details');d.open=!d.open" title="タップで詳細を開閉">${esc(it.name)}</h3>
    <div class="row"><span class="badge">${esc(it.category||'')}</span>
    ${it.is_psa?`<span class="badge psa">${esc(it.grade||'PSA')}</span>`:'<span class="badge">通常</span>'}
    ${it.verdict?`<span class="badge ${it.verdict.includes('売り時')?'sell':'wait'}">${esc(it.verdict)}</span>`:''}</div>
    <div class="row" style="justify-content:space-between"><span>メルカリ <b style="font-size:20px">${yen(it.mercari_price)}</b></span><span>買取 <b style="font-size:20px">${shopTxt}</b>${si.mx!=null?`<small class="meta"> ${esc(si.label)}</small>`:''}</span><span class="meta">×${it.quantity}</span></div>
-   <details><summary>詳細・操作</summary>
+   <details><summary class="toggleSum"><span class="sumTxt">詳細・操作</span><span class="sumState"></span><span class="chev" aria-hidden="true">▼</span></summary><button type="button" class="closeBtn" onclick="event.preventDefault();const d=this.closest('details');d.removeAttribute('open');d.querySelector('summary')?.scrollIntoView({block:'nearest',behavior:'smooth'})">✕ 閉じる</button>
    <div class="meta">${esc(it.code||'')} ${esc(it.set_name||'')} ${esc(it.condition||'')}</div>
    ${detailHTML(it,si,d)}
    <div class="row qty" style="margin-top:12px"><span>数量 ×${it.quantity}</span>
