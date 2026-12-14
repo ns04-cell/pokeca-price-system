@@ -33,3 +33,14 @@ do $$ declare t text; begin
   execute format('create policy family_all on public.%I for all to authenticated using(true) with check(true)',t);
  end loop;
 end $$;
+
+-- 2026-12-14追加：カードショップ一覧・買取表写真（Supabase SQL Editorで実行が必要）
+create table if not exists public.stores(
+ id uuid primary key default gen_random_uuid(),
+ name text not null unique, area text, station text, memo text,
+ updated_by text, updated_at timestamptz default now()
+);
+alter table public.store_prices add column if not exists photo_url text;
+alter table public.stores enable row level security;
+drop policy if exists family_all on public.stores;
+create policy family_all on public.stores for all to authenticated using(true) with check(true);
