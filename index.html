@@ -84,16 +84,15 @@ textarea{font:inherit;border-radius:12px;border:2px solid #64748b;background:#ff
 <div class="row" id="chips" role="group" aria-label="絞り込み">
 <button class="ghost chip" data-chip="BOX">BOX</button><button class="ghost chip" data-chip="カード">カード</button><button class="ghost chip" data-chip="PSA">PSA</button><button class="ghost chip" data-chip="sell">売り時</button><button class="ghost chip" id="showAllBtn">すべて表示</button></div>
 <p class="note" id="resultCount" role="status"></p>
-<div class="row"><button class="ghost" id="addBtn">＋ アイテム追加</button>
-<label class="note">初期データ取込（JSON）<input id="importFile" type="file" accept=".json" style="width:auto"></label>
-<button class="ghost" id="logout">ログアウト</button></div>
+<div class="row"><button class="ghost" id="addBtn">＋ アイテム追加</button></div>
 <p class="note">価格の見方：メルカリ＝相場価格（手取りは手数料10%・送料を引いて別途判断）。カードショップ＝店ごとに違うため買取価格の幅「○円〜○円」で表示。PSAと通常は分けて表示し、混ぜて比較しません。価格には出典・確認日を付け、未取得は「未取得」と明示します。</p>
 <div class="grid" id="grid"></div>
 </section>
 <section class="tabpage" id="tab-price"><h2>価格比較</h2><p class="note">メルカリ価格とカードショップ買取（店ごとの幅）を並べ、差が大きい順に表示します。PSAと通常は分けて表示します。</p><div class="grid" id="priceGrid"></div></section>
 <section class="tabpage" id="tab-shops"><h2>カードショップ</h2>
 <input id="storeQ" placeholder="店舗検索（店名・エリア・駅）" style="width:100%">
-<form class="card" id="storeForm"><b style="font-size:20px">＋ カードショップを登録する</b>
+<button id="storeFormToggle" style="width:100%;margin:12px 0;padding:16px;font-size:18px" aria-expanded="false">＋ カードショップを登録</button>
+<form class="card hidden" id="storeForm"><b style="font-size:20px">＋ カードショップを登録する</b>
 <p class="hint" style="margin:0">店名だけ入れれば登録できます。エリア・駅・メモは分かる範囲でOKです。</p>
 <label>店舗名 <span class="req">必須</span><input id="stName" placeholder="例：カードラボ立川店" required autocomplete="off"></label>
 <label>エリア<input id="stArea" placeholder="例：立川"></label>
@@ -173,7 +172,7 @@ loginForm.onsubmit=async e=>{
   password.select();
  }finally{loginBtn.disabled=false;}
 };
-logout.onclick=async()=>{await sb.auth.signOut();location.reload();};
+const doLogout=async()=>{await sb.auth.signOut();location.reload();};
 async function load(){resultCount&&(resultCount.textContent='読み込み中…');
  const [a,b,c,d,e]=await Promise.all([sb.from('items').select('*').order('name'),sb.from('store_prices').select('*'),sb.from('activity').select('*').order('created_at',{ascending:false}).limit(50),sb.from('stores').select('*').order('name'),sb.from('sales').select('*').order('sold_at',{ascending:false}).limit(100)]);
  if(a.error){grid.innerHTML='<p>読み込みエラー: '+esc(a.error.message)+'</p>';return;}
@@ -260,7 +259,7 @@ addBtn.onclick=async()=>{const name=prompt('アイテム名');if(!name)return;
  const category=prompt('カテゴリ（BOX/カード/PSA/デッキ）','カード');
  await sb.from('items').insert({name,category,is_psa:category==='PSA',quantity:1,updated_by:user.email});
  await log('追加',name);await load();};
-importFile.onchange=async e=>{const f=e.target.files[0];if(!f)return;
+const doImport=async e=>{const f=e.target.files[0];if(!f)return;
  const data=JSON.parse(await f.text());
  if(items.length&&!confirm('既存'+items.length+'件に加えて'+data.length+'件を取り込みますか？'))return;
  for(let i=0;i<data.length;i+=100){const{error}=await sb.from('items').insert(data.slice(i,i+100));if(error){alert(error.message);return;}}
@@ -275,7 +274,7 @@ document.querySelectorAll('[data-goto]').forEach(b=>b.onclick=()=>switchTab(b.da
 function closeDrawer(){drawer.classList.remove('open');scrim.classList.add('hidden');}
 hamburger.onclick=()=>{drawer.classList.add('open');scrim.classList.remove('hidden');};
 drawerClose.onclick=closeDrawer;scrim.onclick=closeDrawer;
-drawerLogout.onclick=()=>logout.onclick();
+drawerLogout.onclick=doLogout;
 drawerAdd.onclick=()=>{closeDrawer();addBtn.onclick();};
 function renderSales(){
  salesList.innerHTML=sales.length?sales.map(x=>`<div class="hist"><b>${esc(x.item_name||'')}</b> ${yen(x.amount)}<div class="meta">${esc(x.sold_at||'')} / ${esc(x.channel||'')} ×${x.quantity||1} ${esc(x.notes||'')}</div></div>`).join(''):'売却記録はまだありません。在庫タブの「売却記録」から登録できます。';
@@ -290,6 +289,7 @@ function renderStores(){
  }).join('')||'<p>該当する店舗がありません。</p>';
 }
 storeQ.oninput=renderStores;
+storeFormToggle.onclick=()=>{const open=storeForm.classList.toggle('hidden')===false;storeFormToggle.setAttribute('aria-expanded',open);storeFormToggle.textContent=open?'閉じる':'＋ カードショップを登録';if(open)stName.focus();};
 storeForm.onsubmit=async e=>{
  e.preventDefault();
  const st={name:stName.value.trim(),area:stArea.value.trim(),station:stStation.value.trim(),memo:stMemo.value.trim()};
@@ -299,7 +299,7 @@ storeForm.onsubmit=async e=>{
   const local=JSON.parse(localStorage.getItem('pokeca_local_stores')||'[]');local.push(st);localStorage.setItem('pokeca_local_stores',JSON.stringify(local));
   storeMsg.textContent='この端末に登録しました（家族共有するにはSupabaseでstoresテーブル作成SQLの実行が必要です）。';
  }else storeMsg.textContent='登録しました。';
- await log('店舗登録',st.name);stName.value=stArea.value=stStation.value=stMemo.value='';await load();switchTab('shops');
+ await log('店舗登録',st.name);stName.value=stArea.value=stStation.value=stMemo.value='';storeForm.classList.add('hidden');storeFormToggle.textContent='＋ カードショップを登録';await load();switchTab('shops');
 };
 window.showStore=name=>{
  currentStore=name;switchTab('shops');
@@ -308,7 +308,8 @@ window.showStore=name=>{
  const byDate={};ps.forEach(p=>{(byDate[p.checked_at||'日付未記録']??=[]).push(p);});
  const today=new Date().toISOString().slice(0,10);
  storeDetail.innerHTML=`<h3>${esc(name)}</h3><div class="meta">${esc(st.area||'')} ${st.station?'／ '+esc(st.station)+'駅':''} ${esc(st.memo||'')}</div>
- <form class="card" id="buyForm"><b>買取表を追加</b>
+ <button id="buyFormToggle" style="width:100%;margin:12px 0;padding:16px;font-size:18px" aria-expanded="false">＋ 買取表を追加</button>
+ <form class="card hidden" id="buyForm"><b>買取表を追加</b>
  <label class="note">買取表の日付<input type="date" id="bfDate" value="${today}" required></label>
  <input id="bfItem" list="itemNames" placeholder="アイテム名（在庫から選択・入力）" required>
  <datalist id="itemNames">${items.map(i=>`<option value="${esc(i.name)}">`).join('')}</datalist>
@@ -317,7 +318,8 @@ window.showStore=name=>{
  <input id="bfSource" placeholder="出典（例：店頭買取表／公式X）">
  <button type="submit">この日付の買取表として追加</button></form>
  <h4>買取表の履歴（日付ごと）</h4>
- ${Object.keys(byDate).length?Object.entries(byDate).map(([d,rows])=>`<div class="hist"><b>${esc(d)} の買取表</b>${rows.map(p=>{const it=items.find(i=>i.id===p.item_id);return `<div>${esc(it?it.name:(p.item_name||'アイテム'))}：<b>${yen(p.buy_price)}</b> <span class="meta">${esc(p.source||'')}</span>${p.photo_url?` <a href="${esc(p.photo_url)}" target="_blank" rel="noopener">買取表写真</a>`:''}</div>`}).join('')}</div>`).join(''):'<p class="note">まだ買取表がありません。上のフォームから日付付きで追加できます。</p>'}`;
+ ${Object.keys(byDate).length?Object.entries(byDate).map(([d,rows])=>`<div class="hist"><b>${esc(d)} の買取表</b>${rows.map(p=>{const it=items.find(i=>i.id===p.item_id);return `<div>${esc(it?it.name:(p.item_name||'アイテム'))}：<b>${yen(p.buy_price)}</b> <span class="meta">${esc(p.source||'')}</span>${p.photo_url?` <a href="${esc(p.photo_url)}" target="_blank" rel="noopener">買取表写真</a>`:''}</div>`}).join('')}</div>`).join(''):'<p class="note">まだ買取表がありません。「買取表を追加」から日付付きで追加できます。</p>'}`;
+ buyFormToggle.onclick=()=>{const open=buyForm.classList.toggle('hidden')===false;buyFormToggle.setAttribute('aria-expanded',open);buyFormToggle.textContent=open?'閉じる':'＋ 買取表を追加';};
  buyForm.onsubmit=async ev=>{
   ev.preventDefault();
   const it=items.find(i=>i.name===bfItem.value.trim());
@@ -333,6 +335,6 @@ window.showStore=name=>{
 
 document.querySelectorAll('[data-chip]').forEach(b=>b.onclick=()=>{chipFilter=chipFilter===b.dataset.chip?'':b.dataset.chip;document.querySelectorAll('[data-chip]').forEach(x=>x.classList.toggle('on',x.dataset.chip===chipFilter));render();});
 showAllBtn.onclick=()=>{showAll=!showAll;showAllBtn.classList.toggle('on',showAll);showAllBtn.textContent=showAll?'検索してから表示に戻す':'すべて表示';render();};
-importFile2.onchange=e=>importFile.onchange(e);
+importFile2.onchange=doImport;
 init();
 </script></body></html>
