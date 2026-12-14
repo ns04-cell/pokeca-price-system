@@ -4,59 +4,74 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="config.js?v=20261214-2"></script>
 <style>
-:root{--bg:#f4f6f8;--card:#ffffff;--line:#94a3b8;--tx:#111827;--mut:#334155;--acc:#facc15;--good:#166534;--bad:#b91c1c;--blue:#1d4ed8}
+:root{--s1:4px;--s2:8px;--s3:12px;--s4:16px;--s5:24px;--s6:32px;--bg:#f4f6f8;--card:#ffffff;--line:#94a3b8;--tx:#111827;--mut:#334155;--acc:#facc15;--good:#166534;--bad:#b91c1c;--blue:#1d4ed8}
 *{box-sizing:border-box;max-width:100%}html,body{overflow-x:hidden;width:100%}img{max-width:100%}body{margin:0;font-family:system-ui,-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif;background:var(--bg);color:var(--tx);font-size:17px;line-height:1.65}
-header{position:sticky;top:0;background:#ffffff; padding:14px 16px;border-bottom:2px solid var(--line);z-index:5}
-h1{font-size:23px;margin:0;line-height:1.3}h2{font-size:22px}.sub{color:var(--mut);font-size:15px;margin-top:4px;font-weight:600}
-main{max-width:1100px;margin:auto;padding:16px}
-input,select,button,textarea{min-width:0;font:inherit;border-radius:12px;border:2px solid #64748b;background:#fff;color:var(--tx);padding:12px 14px;font-size:17px}
+header{position:sticky;top:0;background:#ffffff;padding:var(--s3) var(--s4);border-bottom:2px solid var(--line);z-index:5}
+h1{font-size:23px;margin:0;line-height:1.3}h2{font-size:22px;margin:0 0 var(--s4);line-height:1.35}.sub{color:var(--mut);font-size:15px;margin-top:var(--s1);font-weight:600}
+main{max-width:1100px;margin:auto;padding:var(--s4)}
+input,select,button,textarea{min-width:0;font:inherit;border-radius:12px;border:2px solid #64748b;background:#fff;color:var(--tx);padding:var(--s3) var(--s4);font-size:17px}
 input::placeholder,textarea::placeholder{color:#475569;opacity:1}
 button{background:var(--acc);color:#111;border:2px solid #854d0e;font-weight:800;cursor:pointer}
 button.ghost{background:#fff;color:var(--tx);border:2px solid #64748b}
-button,input,select{min-height:52px}.chip{border-radius:999px;padding:12px 18px}.chip.on{background:#111827;color:#fff;border-color:#111827}
-details{margin-top:10px}summary{cursor:pointer;padding:12px 0;font-weight:800;font-size:17px}
-.controls{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr) minmax(0,1fr) minmax(0,1fr);gap:10px;margin:14px 0}.controls>*{min-width:0;width:100%}
-@media(max-width:700px){.controls{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}#q{grid-column:1/-1}main{padding:12px}.grid{grid-template-columns:minmax(0,1fr)}}
-.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
-.stat,.item{background:var(--card);border:2px solid #cbd5e1;border-radius:16px;padding:16px;box-shadow:0 1px 3px #0002}
+button,input,select{min-height:52px}.chip{border-radius:999px;padding:var(--s3) var(--s4)}.chip.on{background:#111827;color:#fff;border-color:#111827}
+details{margin:var(--s4) 0}summary{cursor:pointer;padding:var(--s3) 0;font-weight:800;font-size:17px}
+.controls{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr) minmax(0,1fr) minmax(0,1fr);gap:var(--s3);margin:0 0 var(--s4)}.controls>*{min-width:0;width:100%}
+@media(max-width:700px){.controls{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}#q{grid-column:1/-1}main{padding:var(--s4)}.grid{grid-template-columns:minmax(0,1fr)}}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:var(--s3);margin:0 0 var(--s4)}
+.stat,.item{background:var(--card);border:2px solid #cbd5e1;border-radius:16px;padding:var(--s4);box-shadow:0 1px 3px #0002}
 .stat b{font-size:26px;display:block}.stat span{color:var(--mut);font-size:14px;font-weight:700}
-.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(300px,100%),1fr));gap:12px;margin-top:14px}
-.item h3{margin:0 0 4px;font-size:19px;line-height:1.4}.meta{color:var(--mut);font-size:14px;font-weight:600}
-.badge{display:inline-block;padding:3px 10px;border-radius:999px;font-size:13px;font-weight:800;background:#e2e8f0;color:#111827}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(300px,100%),1fr));gap:var(--s4);margin:var(--s4) 0 0}
+.item h3{margin:0 0 var(--s2);font-size:19px;line-height:1.4}.meta{color:var(--mut);font-size:14px;font-weight:600}
+.badge{display:inline-block;padding:var(--s1) var(--s3);border-radius:999px;font-size:13px;font-weight:800;background:#e2e8f0;color:#111827}
 .badge.psa{background:#7c3aed;color:#fff}.badge.sell{background:#dcfce7;color:#14532d}.badge.wait{background:#fef9c3;color:#713f12}
-.prices{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:12px 0}
-.price{background:#f1f5f9;border:1px solid #cbd5e1;border-radius:12px;padding:12px}.price span{font-size:13px;color:var(--mut);display:block;font-weight:800}
+.prices{display:grid;grid-template-columns:1fr 1fr;gap:var(--s3);margin:var(--s3) 0}
+.price{background:#f1f5f9;border:1px solid #cbd5e1;border-radius:12px;padding:var(--s3)}.price span{font-size:13px;color:var(--mut);display:block;font-weight:800}
 .price b{font-size:21px}.mercari b{color:var(--blue)}.shop b{color:#92400e}
 .diff{font-weight:800;font-size:17px}.up{color:var(--good)}.down{color:var(--bad)}
-.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;min-width:0}.row>*{min-width:0}.qty button{padding:4px 12px}
-#login{max-width:440px;margin:10vh auto;background:var(--card);padding:26px;border-radius:20px;border:2px solid #cbd5e1}
-#login .pw-wrap{display:flex;gap:8px;margin:14px 0}
-#login .pw-wrap input{flex:1;min-width:0;padding:14px 12px;font-size:19px}
-#login .pw-wrap button{flex:0 0 auto;padding:0 14px}
-#login>button,#loginForm>button{width:100%;padding:16px;font-size:19px}
+.row{display:flex;gap:var(--s2);align-items:center;flex-wrap:wrap;min-width:0}.row>*{min-width:0}.qty button{padding:var(--s1) var(--s3)}
+#login{max-width:440px;margin:10vh var(--s4);background:var(--card);padding:var(--s5);border-radius:20px;border:2px solid #cbd5e1}
+#login .pw-wrap{display:flex;gap:var(--s2);margin:var(--s4) 0}
+#login .pw-wrap input{flex:1;min-width:0;padding:var(--s3) var(--s4);font-size:19px}
+#login .pw-wrap button{flex:0 0 auto;padding:0 var(--s4)}
+#login>button,#loginForm>button{width:100%;padding:var(--s4);font-size:19px}
 #login button:disabled{opacity:.6}
 .hidden{display:none!important}.note{font-size:15px;color:var(--mut);line-height:1.7;font-weight:600}
-header{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
-#hamburger{font-size:24px;line-height:1;padding:10px 14px;min-width:52px;min-height:52px}
-main{padding-bottom:120px}
+header{display:flex;align-items:flex-start;justify-content:space-between;gap:var(--s3)}
+#hamburger{font-size:24px;line-height:1;padding:var(--s3);min-width:52px;min-height:52px}
+main{padding-bottom:calc(96px + env(safe-area-inset-bottom))}
 .tabpage{display:none}.tabpage.active{display:block}
-#bottomNav{position:fixed;left:0;right:0;bottom:0;z-index:50;display:grid;grid-template-columns:repeat(5,1fr);background:#ffffff;border-top:2px solid #94a3b8;padding:6px 4px calc(6px + env(safe-area-inset-bottom))}
-#bottomNav button{background:transparent;color:#1f2937;border:0;border-radius:12px;padding:8px 2px;font-size:14px;font-weight:800;min-height:58px}
+#bottomNav{position:fixed;left:0;right:0;bottom:0;z-index:50;display:grid;grid-template-columns:repeat(5,1fr);background:#ffffff;border-top:2px solid #94a3b8;padding:var(--s2) var(--s1) calc(var(--s2) + env(safe-area-inset-bottom));gap:var(--s1)}
+#bottomNav button{background:transparent;color:#1f2937;border:0;border-radius:12px;padding:var(--s2) var(--s1);font-size:14px;font-weight:800;min-height:58px}
 #bottomNav button span{display:block;font-size:21px;line-height:1.1}
 #bottomNav button.active{background:#111827;color:#fff}
-#drawer{position:fixed;top:0;right:0;bottom:0;width:min(330px,88vw);background:#fff;border-left:2px solid #94a3b8;z-index:60;padding:18px;transform:translateX(105%);transition:transform .2s;overflow:auto}
+#drawer{position:fixed;top:0;right:0;bottom:0;width:min(330px,88vw);background:#fff;border-left:2px solid #94a3b8;z-index:60;padding:var(--s4);transform:translateX(105%);transition:transform .2s;overflow:auto}
 #drawer.open{transform:none}
-#drawer button{display:block;width:100%;text-align:left;margin:8px 0;padding:16px;font-size:17px}
+#drawer button{display:block;width:100%;text-align:left;margin:0 0 var(--s2);padding:var(--s4);font-size:17px}
 #scrim{position:fixed;inset:0;background:#0008;z-index:55}
-form.card{background:var(--card);border:2px solid #94a3b8;border-radius:16px;padding:18px;display:grid;gap:12px;margin:12px 0}
+form.card{background:var(--card);border:2px solid #94a3b8;border-radius:16px;padding:var(--s4);display:grid;gap:var(--s4);margin:var(--s4) 0}
 form.card input,form.card select,form.card textarea{width:100%}
-form.card label{font-weight:800;font-size:16px;display:grid;gap:6px}
+form.card label{font-weight:800;font-size:16px;display:grid;gap:var(--s2)}
 form.card .req{color:#b91c1c;font-size:13px}
 form.card .hint{font-size:14px;color:var(--mut);font-weight:600}
-form.card button[type=submit]{padding:16px;font-size:19px;width:100%}
-textarea{font:inherit;border-radius:12px;border:2px solid #64748b;background:#fff;color:var(--tx);padding:12px 14px}
+form.card button[type=submit]{padding:var(--s4);font-size:19px;width:100%}
+textarea{font:inherit;border-radius:12px;border:2px solid #64748b;background:#fff;color:var(--tx);padding:var(--s3) var(--s4)}
 .store{cursor:pointer;text-align:left;width:100%}
-.hist{border-left:4px solid #d97706;padding:8px 12px;margin:8px 0;background:#fffbeb;border-radius:0 10px 10px 0;color:#111827}
+.hist{border-left:4px solid #d97706;padding:var(--s3) var(--s4);margin:0 0 var(--s3);background:#fffbeb;border-radius:0 10px 10px 0;color:#111827}
+p{margin:var(--s2) 0}.note{margin:var(--s3) 0}.tabpage>*:first-child{margin-top:0}#storeDetail{margin-top:var(--s4)}#salesList{margin-top:var(--s4)}
+@media(min-width:472px){#login{margin-left:auto;margin-right:auto}}
+
+.prow{border-bottom:1px solid #cbd5e1}
+.prow summary{display:flex;align-items:center;gap:var(--s3);padding:var(--s3) 0;list-style:none}
+.prow summary::-webkit-details-marker{display:none}
+.thumb{flex:0 0 56px;width:56px;height:56px;border-radius:12px;object-fit:contain;background:#f1f5f9;border:1px solid #cbd5e1}
+.thumb.ph{display:flex;align-items:center;justify-content:center;font-size:22px;font-weight:800;color:#475569;background:linear-gradient(135deg,#fef9c3,#e0f2fe)}
+.prow .nm{flex:1;min-width:0;font-weight:700;line-height:1.35}
+.prow .nm small{display:block;color:var(--mut);font-weight:600;font-size:13px}
+.prow .pr{flex:0 0 auto;text-align:right;font-size:19px;font-weight:800;white-space:nowrap}
+.prow .pr small{display:block;color:var(--mut);font-size:12px;font-weight:700}
+.prow .det{padding:0 0 var(--s4) 68px}
+.plist{background:var(--card);border:2px solid #cbd5e1;border-radius:16px;padding:var(--s2) var(--s4)}
+.plist .prow:last-child{border-bottom:0}
 :focus-visible{outline:3px solid #2563eb;outline-offset:2px}
 
 </style></head><body>
@@ -96,13 +111,18 @@ textarea{font:inherit;border-radius:12px;border:2px solid #64748b;background:#ff
 <details><summary>価格の見方</summary><p class="note">メルカリ＝相場価格（手取りは手数料10%・送料を引いて別途判断）。カードショップ＝店ごとに違うため買取価格の幅「○円〜○円」で表示。PSAと通常は分けて表示し、混ぜて比較しません。価格には出典・確認日を付け、未取得は「未取得」と明示します。</p></details>
 <div class="grid" id="grid"></div>
 </section>
-<section class="tabpage" id="tab-price"><h2>価格比較</h2><div class="grid" id="priceGrid"></div></section>
+<section class="tabpage" id="tab-price"><h2>価格比較</h2>
+<input id="q2" placeholder="検索" aria-label="価格を検索" style="width:100%">
+<div class="row" id="pchips" role="group" aria-label="価格の絞り込み" style="margin:var(--s3) 0">
+<button class="ghost chip" data-pchip="BOX">BOX</button><button class="ghost chip" data-pchip="カード">シングル</button><button class="ghost chip" data-pchip="PSA">PSA</button><button class="ghost chip" data-pchip="sell">売り時</button><button class="ghost chip on" data-pchip="">すべて</button></div>
+<p class="note" id="priceCount" role="status"></p>
+<div id="priceGrid"></div></section>
 <section class="tabpage" id="tab-shops"><h2>カードショップ</h2>
 
 <div class="row" id="areaChips" role="group" aria-label="場所で絞り込み"></div>
 <p class="note" id="storeCount" role="status"></p>
 <input id="storeQ" placeholder="店舗検索（店名・エリア・駅）" style="width:100%">
-<button id="storeFormToggle" style="width:100%;margin:12px 0;padding:16px;font-size:18px" aria-expanded="false">＋ カードショップを登録</button>
+<button id="storeFormToggle" style="width:100%;margin:16px 0;padding:16px;font-size:18px" aria-expanded="false">＋ カードショップを登録</button>
 <form class="card hidden" id="storeForm"><b style="font-size:20px">＋ カードショップを登録する</b>
 <p class="hint" style="margin:0">店名だけでOK</p>
 <label>店舗名 <span class="req">必須</span><input id="stName" placeholder="例：カードラボ立川店" required autocomplete="off"></label>
@@ -115,7 +135,7 @@ textarea{font:inherit;border-radius:12px;border:2px solid #64748b;background:#ff
 <div class="grid" id="storeGrid"></div>
 <div id="storeDetail"></div></section>
 <section class="tabpage" id="tab-sales"><h2>売却記録</h2>
-<div class="stat" style="margin-bottom:12px"><span>売上合計</span><b id="salesTotal">¥0</b><span id="salesCount"></span></div>
+<div class="stat" style="margin-bottom:16px"><span>売上合計</span><b id="salesTotal">¥0</b><span id="salesCount"></span></div>
 <button id="saleFormToggle" style="width:100%;padding:16px;font-size:18px" aria-expanded="false">＋ 売却を記録（レシート写真つき）</button>
 <form class="card hidden" id="saleForm"><b style="font-size:20px">売却を記録する</b>
 <label>売ったもの<input id="saleItem" list="saleItemNames" placeholder="アイテム名を検索・入力" required autocomplete="off"><datalist id="saleItemNames"></datalist></label>
@@ -125,7 +145,7 @@ textarea{font:inherit;border-radius:12px;border:2px solid #64748b;background:#ff
 <label>レシート写真（任意）<input id="salePhoto" type="file" accept="image/*"></label>
 
 <button type="submit">この売却を記録する</button><span class="note" id="saleMsg" role="status"></span></form>
-<div id="salesList" class="note" style="margin-top:12px">読み込み中…</div></section>
+<div id="salesList" class="note" style="margin-top:16px">読み込み中…</div></section>
 <div id="photoModal" class="hidden" style="position:fixed;inset:0;background:#000d;z-index:80;display:flex;align-items:center;justify-content:center;padding:16px"><img id="photoModalImg" style="max-width:100%;max-height:90vh;border-radius:12px" alt="レシート写真"><button id="photoModalClose" style="position:absolute;top:16px;right:16px">閉じる</button></div>
 <section class="tabpage" id="tab-history"><h2>更新履歴</h2><div id="activity" class="note"></div></section>
 </main>
@@ -150,7 +170,7 @@ textarea{font:inherit;border-radius:12px;border:2px solid #64748b;background:#ff
 <script>
 const cfg=window.POKECA_CONFIG;
 const sb=supabase.createClient(cfg.supabaseUrl,cfg.supabaseAnonKey);
-let items=[],storePrices=[],stores=[],sales=[],user=null,currentStore=null,showAll=false,chipFilter='',selectedArea='';
+let items=[],storePrices=[],stores=[],sales=[],user=null,currentStore=null,showAll=false,chipFilter='',selectedArea='',priceChip='';
 const AREAS=['立川','橋本','八王子','新宿','府中','調布','武蔵小金井','高田馬場','稲城','多摩','多摩境','その他'];
 const SEED_STORES=[["ホビーオフ稲城矢野口店","稲城","矢野口"], ["トレファク稲城若葉台店","稲城","若葉台"], ["BOOKOFF SUPER BAZAAR多摩永山店","多摩","京王永山"], ["PAO堀之内店","八王子","京王堀之内"], ["BOOKOFF八王子堀之内店","八王子","京王堀之内"], ["竜星のPAO多摩境店","多摩境","多摩境"], ["BOOKOFFイオン橋本店","橋本","橋本"], ["桃太郎王国相模原橋本店","橋本","橋本"], ["ゼスト相模原店トレカ館","橋本","橋本"], ["ハレツー立川店","立川","立川"], ["竜星のPAO立川店","立川","立川"], ["BOOKOFF SUPER BAZAAR立川駅北口店","立川","立川"], ["駿河屋立川北口店","立川","立川"], ["MINT立川店","立川","立川"], ["ファミコンくん本店","立川","立川"], ["トレファクアニメラボ立川フロム中武店","立川","立川"], ["magi立川駅前店","立川","立川"], ["フルコンプ立川南口店","立川","立川"], ["BIGトレカ立川店","立川","立川"], ["イエローサブマリン立川店","立川","立川"], ["アメニティードリーム立川店","立川","立川"], ["トレカの匠立川店","立川","立川"], ["BOOKOFF PLUS MINANO分倍河原店","府中","分倍河原"], ["TOY PROUD府中店","府中","府中"], ["ENNDAL GAMES調布本店","調布","調布"], ["BOOKOFF京王国領駅前店","調布","国領"], ["BOOKOFF武蔵小金井店","武蔵小金井","武蔵小金井"], ["フルコンプ八王子本店","八王子","八王子"], ["magi八王子オクトーレ店","八王子","八王子"], ["カードウイングス八王子駅前店","八王子","八王子"], ["Japan TCG Center八王子駅前店","八王子","八王子"], ["竜星のPAO八王子店","八王子","八王子"], ["TCG専門店CANTRIP八王子店","八王子","八王子"], ["トレカショップLIG八王子店","八王子","八王子"], ["BOOKOFF八王子駅北口店","八王子","八王子"], ["magi新宿西口店","新宿","新宿"], ["竜星の嵐新宿店","新宿","新宿"], ["フルコンプ新宿南口店","新宿","新宿"], ["シンソク新宿店","新宿","新宿"], ["イエローサブマリン新宿店","新宿","新宿"], ["BOOKOFF PLUS新宿駅西口店","新宿","新宿"], ["TCG ROYAL新宿本店","新宿","新宿"], ["トレカ専門店 極新宿店","新宿","新宿"], ["アメニティードリーム新宿店","新宿","新宿"], ["トレカアビス新宿店","新宿","新宿"], ["ハレツー新宿マルイメン店","新宿","新宿"], ["MINT新宿店","新宿","新宿"], ["駿河屋新宿マルイアネックス店","新宿","新宿"], ["ハレツー高田馬場店","高田馬場","高田馬場"], ["magi高田馬場店","高田馬場","高田馬場"], ["トレカショップLIG高田馬場店","高田馬場","高田馬場"], ["BOOKOFF高田馬場北店","高田馬場","高田馬場"]].map(x=>({name:x[0],area:x[1],station:x[2],memo:'候補店舗（店舗調査2026-12-14）',seed:true}));
 const yen=n=>n==null?'未取得':'¥'+Number(n).toLocaleString();
@@ -213,6 +233,27 @@ function shopRange(it){
  if(it.shop_min!=null||it.shop_max!=null)return[it.shop_min,it.shop_max];
  return[null,null];
 }
+
+function thumbHTML(it){return it.image_url?'<img class="thumb" src="'+esc(it.image_url)+'" alt="" loading="lazy">':'<span class="thumb ph" aria-hidden="true">'+esc((it.name||'?').slice(0,1))+'</span>';}
+function priceRow(it){
+ const[mn,mx]=shopRange(it);const d=(it.mercari_price!=null&&mx!=null)?mx-it.mercari_price:null;
+ const shopTxt=mx==null?'未取得':(mn!=null&&mn!==mx?yen(mn)+'〜'+yen(mx):yen(mx));
+ return '<details class="prow"><summary>'+thumbHTML(it)
+ +'<span class="nm">'+esc(it.name)+'<small>'+esc(it.category||'')+(it.is_psa?' / '+esc(it.grade||'PSA'):' / 通常')+(it.verdict?' / '+esc(it.verdict):'')+'</small></span>'
+ +'<span class="pr">'+yen(it.mercari_price)+'<small>メルカリ</small></span></summary>'
+ +'<div class="det"><div class="prices"><div class="price mercari"><span>メルカリ価格</span><b>'+yen(it.mercari_price)+'</b></div>'
+ +'<div class="price shop"><span>カードショップ買取（幅）</span><b>'+shopTxt+'</b></div></div>'
+ +(d!=null?'<div class="diff '+(d>=0?'up':'down')+'">'+(d>=0?'ショップ最高値が':'メルカリが')+' '+yen(Math.abs(d))+' 高い</div>':'')
+ +'<div class="meta">数量 ×'+it.quantity+' / 出典: '+esc(it.source||'未取得')+' / 確認日: '+esc(it.checked_at||'未取得')+'</div></div></details>';
+}
+function renderPrice(){
+ const qv=(document.getElementById('q2')?.value||'').trim().toLowerCase();
+ let list=items.filter(it=>(!priceChip||(priceChip==='sell'?(it.verdict||'').includes('売り時'):priceChip==='PSA'?it.is_psa:it.category===priceChip))&&(!qv||(it.name+' '+(it.code||'')+' '+(it.set_name||'')).toLowerCase().includes(qv)));
+ const diff=it=>{const[,mx]=shopRange(it);return(it.mercari_price!=null&&mx!=null)?mx-it.mercari_price:-1e18};
+ list.sort((a,b)=>diff(b)-diff(a));
+ priceCount.textContent=list.length+'件';
+ priceGrid.innerHTML=list.length?'<div class="plist">'+list.slice(0,60).map(priceRow).join('')+'</div>'+(list.length>60?'<p class="note">先頭60件を表示中（全'+list.length+'件）</p>':''):'<p class="note">該当なし</p>';
+}
 function render(){
  const qv=q.value.trim().toLowerCase();
  const searching=!!(qv||cat.value||psa.value||showAll||chipFilter);
@@ -220,14 +261,10 @@ function render(){
  const diff=it=>{const[,mx]=shopRange(it);return(it.mercari_price!=null&&mx!=null)?mx-it.mercari_price:-1e18};
  list.sort((a,b)=>sort.value==='name'?a.name.localeCompare(b.name,'ja'):sort.value==='qty'?b.quantity-a.quantity:sort.value==='mercari'?(b.mercari_price||0)-(a.mercari_price||0):sort.value==='shop'?(shopRange(b)[1]||0)-(shopRange(a)[1]||0):diff(b)-diff(a));
  const totalMercari=items.reduce((s,it)=>s+(it.mercari_price||0)*it.quantity,0);
- stats.innerHTML=`<div class="stat" style="grid-column:1/-1;padding:10px 14px"><b style="font-size:18px;display:inline">${items.length}種・${items.reduce((sum,i)=>sum+i.quantity,0).toLocaleString()}点・相場 ${yen(totalMercari)}</b></div>`;
- resultCount.textContent=searching?list.length+'件を表示中（全'+items.length+'種）':'検索・絞り込みで結果を表示します';
- if(!searching){
-  const sell=items.filter(i=>(i.verdict||'').includes('売り時')).slice(0,6);
-  grid.innerHTML='<div class="item"><h3>検索かチップで絞り込んでください</h3></div>'
-   +(sell.length?'<div class="item"><h3>売り時ピックアップ</h3>'+sell.map(i=>'<div class="row" style="justify-content:space-between"><span>'+esc(i.name)+'</span><b>'+yen(i.mercari_price)+'</b></div>').join('')+'<button class="ghost chip" onclick="document.querySelector(\'[data-chip=sell]\').click()">売り時をすべて見る</button></div>':'');
-  priceGrid.innerHTML=grid.innerHTML;return;
- }
+ stats.innerHTML=`<div class="stat" style="grid-column:1/-1;padding:12px 16px"><b style="font-size:18px;display:inline">${items.length}種・${items.reduce((sum,i)=>sum+i.quantity,0).toLocaleString()}点・相場 ${yen(totalMercari)}</b></div>`;
+ resultCount.textContent=searching?list.length+'件（全'+items.length+'種）':'';
+ renderPrice();
+ if(!searching){grid.innerHTML='';return;}
  grid.innerHTML=list.slice(0,60).map(it=>{
   const[mn,mx]=shopRange(it);const d=(it.mercari_price!=null&&mx!=null)?mx-it.mercari_price:null;
   const shopTxt=mx==null?'未取得':(mn!=null&&mn!==mx?yen(mn)+'〜'+yen(mx):yen(mx));
@@ -249,7 +286,7 @@ function render(){
    ${trend!=null?`<div class="meta">3ヶ月前 ${yen(it.price_3m)} → 現在 ${trend>=0?'+':''}${trend}%</div>`:''}
    <div class="meta">出典: ${esc(it.source||'未取得')} / 確認日: ${esc(it.checked_at||'未取得')}${it.shop_name?' / 店: '+esc(it.shop_name):''}</div>
    ${it.notes?`<div class="meta">${esc(it.notes)}</div>`:''}
-   <div class="row qty" style="margin-top:10px"><span>数量 ×${it.quantity}</span>
+   <div class="row qty" style="margin-top:12px"><span>数量 ×${it.quantity}</span>
    <button class="ghost" onclick="chgQty('${it.id}',-1)">−</button>
    <button class="ghost" onclick="chgQty('${it.id}',1)">＋</button>
    <button class="ghost" onclick="editPrice('${it.id}')">価格編集</button>
@@ -257,7 +294,7 @@ function render(){
    <button class="ghost" onclick="recordSale('${it.id}')">売却記録</button></div></details>
   </article>`}).join('')||'<p>該当なし。検索語を短くするか、チップを外してみてください。</p>';
  if(list.length>60)grid.innerHTML+='<p class="note">先頭60件を表示中。検索でさらに絞り込んでください（全'+list.length+'件）。</p>';
- priceGrid.innerHTML=grid.innerHTML;
+ renderPrice();
 }
 ['q','cat','psa','sort'].forEach(id=>document.getElementById(id).oninput=render);
 async function log(action,detail){await sb.from('activity').insert({actor:user.email,action,detail});}
@@ -310,7 +347,7 @@ function renderSales(){
  const total=sales.reduce((sum,x)=>sum+(+x.amount||0),0);
  salesTotal.textContent=yen(total);salesCount.textContent=sales.length+'件';
  saleItemNames.innerHTML=items.map(i=>`<option value="${esc(i.name)}">`).join('');
- salesList.innerHTML=sales.length?sales.map(x=>`<div class="hist"><b>${esc(x.item_name||'')}</b> ${yen(x.amount)}<div class="meta">${esc(x.sold_at||'')} / ${esc(x.channel||'')} ×${x.quantity||1} ${esc(x.notes||'')}</div>${x.receipt_url?`<img src="${esc(x.receipt_url)}" alt="レシート" loading="lazy" onclick="showPhoto(this.src)" style="width:72px;height:72px;object-fit:cover;border-radius:10px;border:2px solid #94a3b8;cursor:pointer;margin-top:6px"><div class="meta">レシート写真（タップで拡大）</div>`:''}</div>`).join(''):'売却記録はまだありません。「売却を記録」からレシート写真つきで登録できます。';
+ salesList.innerHTML=sales.length?sales.map(x=>`<div class="hist"><b>${esc(x.item_name||'')}</b> ${yen(x.amount)}<div class="meta">${esc(x.sold_at||'')} / ${esc(x.channel||'')} ×${x.quantity||1} ${esc(x.notes||'')}</div>${x.receipt_url?`<img src="${esc(x.receipt_url)}" alt="レシート" loading="lazy" onclick="showPhoto(this.src)" style="width:72px;height:72px;object-fit:cover;border-radius:10px;border:2px solid #94a3b8;cursor:pointer;margin-top:8px"><div class="meta">レシート写真（タップで拡大）</div>`:''}</div>`).join(''):'売却記録はまだありません。「売却を記録」からレシート写真つきで登録できます。';
 }
 window.showPhoto=src=>{photoModalImg.src=src;photoModal.classList.remove('hidden');};
 photoModalClose.onclick=()=>photoModal.classList.add('hidden');
@@ -365,7 +402,7 @@ window.showStore=name=>{
  const byDate={};ps.forEach(p=>{(byDate[p.checked_at||'日付未記録']??=[]).push(p);});
  const today=new Date().toISOString().slice(0,10);
  storeDetail.innerHTML=`<h3>${esc(name)}</h3><div class="meta">${esc(st.area||'')} ${st.station?'／ '+esc(st.station)+'駅':''} ${esc(st.memo||'')}</div>
- <button id="buyFormToggle" style="width:100%;margin:12px 0;padding:16px;font-size:18px" aria-expanded="false">＋ 買取表を追加</button>
+ <button id="buyFormToggle" style="width:100%;margin:16px 0;padding:16px;font-size:18px" aria-expanded="false">＋ 買取表を追加</button>
  <form class="card hidden" id="buyForm"><b>買取表を追加</b>
  <label class="note">買取表の日付<input type="date" id="bfDate" value="${today}" required></label>
  <input id="bfItem" list="itemNames" placeholder="アイテム名（在庫から選択・入力）" required>
@@ -391,6 +428,8 @@ window.showStore=name=>{
 };
 
 document.querySelectorAll('[data-chip]').forEach(b=>b.onclick=()=>{chipFilter=chipFilter===b.dataset.chip?'':b.dataset.chip;document.querySelectorAll('[data-chip]').forEach(x=>x.classList.toggle('on',x.dataset.chip===chipFilter));render();});
+document.getElementById('q2').oninput=renderPrice;
+document.querySelectorAll('[data-pchip]').forEach(b=>b.onclick=()=>{priceChip=b.dataset.pchip;document.querySelectorAll('[data-pchip]').forEach(x=>x.classList.toggle('on',x===b));renderPrice();});
 showAllBtn.onclick=()=>{showAll=!showAll;showAllBtn.classList.toggle('on',showAll);showAllBtn.textContent=showAll?'検索してから表示に戻す':'すべて表示';render();};
 importFile2.onchange=doImport;
 init();
