@@ -135,6 +135,11 @@ p{margin:var(--s2) 0}.note{margin:var(--s3) 0}.tabpage>*:first-child{margin-top:
 .badge.sell{background:#16a34a;color:#fff}
 .aggBar i{background:linear-gradient(90deg,#166534,#22c55e)}
 .saleAmt{color:#9a3412}
+.stockBadge{display:inline-flex;align-items:baseline;gap:6px;background:#14532d;color:#fff;border:2px solid #052e16;border-radius:999px;padding:6px 14px;font-weight:800;line-height:1.2;white-space:nowrap}
+.stockBadge small{font-size:14px;font-weight:800}
+.stockBadge b{font-size:24px;line-height:1}
+.qtyLabel{font-size:17px;font-weight:800}
+.qtyLabel b{font-size:22px;color:#14532d}
 </style></head><body>
 <div id="login"><h1>ポケカ価格比較</h1><p class="sub">家族共通パスワードを入れてください。在庫データはパスワードを知っている家族だけが見られます。</p>
 <form id="loginForm">
@@ -342,7 +347,7 @@ function priceRow(it){
  return '<details class="prow"><summary class="toggleSum">'+thumbHTML(it)
  +'<span class="nm">'+esc(it.name)+'<small>'+esc(it.category||'')+(it.is_psa?' / '+esc(it.grade||'PSA'):' / 通常')+(it.verdict?' / '+esc(it.verdict):'')+'</small></span>'
  +'<span class="pr">'+yen(it.mercari_price)+'<small>メルカリ</small></span><span class="chev" aria-hidden="true">▼</span></summary>'
- +'<div class="det"><button type="button" class="closeBtn" onclick="event.preventDefault();const d=this.closest(\'details\');d.removeAttribute(\'open\');d.querySelector(\'summary\')?.scrollIntoView({block:\'nearest\',behavior:\'smooth\'})">✕ 閉じる</button>'+detailHTML(it,si,d)+'<div class="meta">数量 ×'+it.quantity+'</div></div></details>';
+ +'<div class="det"><button type="button" class="closeBtn" onclick="event.preventDefault();const d=this.closest(\'details\');d.removeAttribute(\'open\');d.querySelector(\'summary\')?.scrollIntoView({block:\'nearest\',behavior:\'smooth\'})">✕ 閉じる</button>'+detailHTML(it,si,d)+'<div style="margin-top:12px"><span class="stockBadge"><small>在庫</small><b>'+it.quantity+'</b><small>個</small></span></div></div></details>';
 }
 
 const TRAINER_NAMES=['ネリネ','リップ','ルチア','ルスワール','マチス','グラジオ','化石研究員','エリカ','ピーニャ','カシオペア','メロン','トウコ','ツツジ','キバナ','ミツル','ユカリ','モモワロウ','モノマネむすめ','セキ','シロナ','カトレア','アンズ','カナリィ','ヒビキ','アクロマ','ネモ','ザクロ','カキツバタ','グルーシャ','サワロ','アセロラ','マツバ','タロ','ムサシとコジロウ','カスミ','アカマツ','スグリ','ナタネ','ナンジャモ','ブライア','ジニア','シトロン','ヒカリ','ベル','パラソルおねえさん','ラジュルネ','サザレ','ウツギ博士','Nの','メイの','ボタン','チェレン','ルミタン'];
@@ -389,13 +394,14 @@ function renderPrice(){
 function render(){
  const qv=q.value.trim().toLowerCase();
  const searching=!!(qv||cat.value||psa.value||showAll||chipFilter);
- let list=items.filter(it=>matchSub(it)&&(!chipFilter||(chipFilter==='sell'?(it.verdict||'').includes('売り時'):chipFilter==='PSA'?it.is_psa:it.category===chipFilter))&&(!cat.value||it.category===cat.value)&&(!psa.value||(psa.value==='psa')===!!it.is_psa)&&(!qv||(it.name+' '+(it.code||'')+' '+(it.set_name||'')).toLowerCase().includes(qv)));
+ const inStock=items.filter(it=>(+it.quantity||0)>0);
+ let list=inStock.filter(it=>matchSub(it)&&(!chipFilter||(chipFilter==='sell'?(it.verdict||'').includes('売り時'):chipFilter==='PSA'?it.is_psa:it.category===chipFilter))&&(!cat.value||it.category===cat.value)&&(!psa.value||(psa.value==='psa')===!!it.is_psa)&&(!qv||(it.name+' '+(it.code||'')+' '+(it.set_name||'')).toLowerCase().includes(qv)));
  const diff=it=>{const[,mx]=shopRange(it);return(it.mercari_price!=null&&mx!=null)?mx-it.mercari_price:-1e18};
  list.sort((a,b)=>sort.value==='name'?a.name.localeCompare(b.name,'ja'):sort.value==='qty'?b.quantity-a.quantity:sort.value==='mercari'?(b.mercari_price||0)-(a.mercari_price||0):sort.value==='shop'?(shopRange(b)[1]||0)-(shopRange(a)[1]||0):diff(b)-diff(a));
- const totalMercari=items.reduce((s,it)=>s+(it.mercari_price||0)*it.quantity,0);
- stats.innerHTML=`<div class="stat" style="grid-column:1/-1;padding:12px 16px"><b style="font-size:18px;display:inline">${items.length}種・${items.reduce((sum,i)=>sum+i.quantity,0).toLocaleString()}点・相場 ${yen(totalMercari)}</b></div>`;
+ const totalMercari=inStock.reduce((s,it)=>s+(it.mercari_price||0)*it.quantity,0);
+ stats.innerHTML=`<div class="stat" style="grid-column:1/-1;padding:12px 16px"><b style="font-size:18px;display:inline">${inStock.length}種・${inStock.reduce((sum,i)=>sum+i.quantity,0).toLocaleString()}点・相場 ${yen(totalMercari)}</b></div>`;
  renderSubChips();
- resultCount.textContent=searching?list.length+'件（全'+items.length+'種）':'';
+ resultCount.textContent=searching?list.length+'件（在庫あり全'+inStock.length+'種）':'';
  renderPrice();
  if(!searching){grid.innerHTML='';return;}
  grid.innerHTML=list.slice(0,60).map(it=>{
@@ -406,11 +412,12 @@ function render(){
    <div class="row"><span class="badge">${esc(it.category||'')}</span>
    ${it.is_psa?`<span class="badge psa">${esc(it.grade||'PSA')}</span>`:'<span class="badge">通常</span>'}
    ${it.verdict?`<span class="badge ${it.verdict.includes('売り時')?'sell':'wait'}">${esc(it.verdict)}</span>`:''}</div>
-   <div class="row" style="justify-content:space-between"><span>メルカリ <b style="font-size:20px">${yen(it.mercari_price)}</b></span><span>買取 <b style="font-size:20px">${shopTxt}</b>${si.mx!=null?`<small class="meta"> ${esc(si.label)}</small>`:''}</span><span class="meta">×${it.quantity}</span></div>
+   <div class="row" style="justify-content:space-between"><span>メルカリ <b style="font-size:20px">${yen(it.mercari_price)}</b></span><span>買取 <b style="font-size:20px">${shopTxt}</b>${si.mx!=null?`<small class="meta"> ${esc(si.label)}</small>`:''}</span></div>
+   <div class="row" style="margin-top:8px"><span class="stockBadge" aria-label="在庫 ${it.quantity}個"><small>在庫</small><b>${it.quantity}</b><small>個</small></span></div>
    <details><summary class="toggleSum"><span class="sumTxt">詳細・操作</span><span class="sumState"></span><span class="chev" aria-hidden="true">▼</span></summary><button type="button" class="closeBtn" onclick="event.preventDefault();const d=this.closest('details');d.removeAttribute('open');d.querySelector('summary')?.scrollIntoView({block:'nearest',behavior:'smooth'})">✕ 閉じる</button>
    <div class="meta">${esc(it.code||'')} ${esc(it.set_name||'')} ${esc(it.condition||'')}</div>
    ${detailHTML(it,si,d)}
-   <div class="row qty" style="margin-top:12px"><span>数量 ×${it.quantity}</span>
+   <div class="row qty" style="margin-top:12px"><span class="qtyLabel">在庫 <b>${it.quantity}個</b></span>
    <button class="ghost" onclick="chgQty('${it.id}',-1)">−</button>
    <button class="ghost" onclick="chgQty('${it.id}',1)">＋</button>
    <button class="ghost" onclick="editPrice('${it.id}')">価格編集</button>
@@ -443,7 +450,7 @@ window.recordSale=async id=>{const it=items.find(i=>i.id===id);
 addBtn.onclick=()=>{const open=itemForm.classList.toggle('hidden')===false;addBtn.setAttribute('aria-expanded',open);addBtn.textContent=open?'閉じる':'＋ カード・アイテムを追加';if(open)itName.focus();};
 function checkItemDup(){const v=normName(itName.value);if(v.length<2){itDup.innerHTML='';return;}
  const hits=items.filter(it=>{const n=normName(it.name);return n===v||n.includes(v)||v.includes(n);}).slice(0,6);
- itDup.innerHTML=hits.length?'⚠ 既に登録があるかもしれません：<br>'+hits.map(it=>`<span class="badge">${esc(it.name)} ${esc(it.code||'')} ×${it.quantity}</span>`).join(' ')+'<br>同じものなら追加せず、在庫で数量を＋してください。':'✓ 同じ名前の登録は見つかりませんでした。';}
+ itDup.innerHTML=hits.length?'⚠ 既に登録があるかもしれません：<br>'+hits.map(it=>`<span class="badge">${esc(it.name)} ${esc(it.code||'')} 在庫${it.quantity}個</span>`).join(' ')+'<br>同じものなら追加せず、在庫で数量を＋してください。':'✓ 同じ名前の登録は見つかりませんでした。';}
 itName.oninput=checkItemDup;
 itemForm.onsubmit=async e=>{e.preventDefault();const name=itName.value.trim();if(!name)return;
  if(items.some(it=>normName(it.name)===normName(name)&&normName(it.code)===normName(itCode.value))){itemMsg.textContent='⚠ 同じ名前・型番が既に登録されています。重複追加はしませんでした。';checkItemDup();return;}
