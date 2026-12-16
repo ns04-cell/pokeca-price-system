@@ -308,6 +308,7 @@ async function load(){resultCount&&(resultCount.textContent='読み込み中…'
  render();renderStores();renderSales();await loadRequests();if(currentStore)showStore(currentStore);
  maybeApplyFuchuSale();
  maybeApplyTsutayaAppraisals();
+ maybeApplyTransportExpense();
 }
 function shopRange(it){
  const ps=storePrices.filter(p=>p.item_id===it.id&&p.buy_price!=null).map(p=>p.buy_price);
@@ -897,6 +898,56 @@ async function maybeApplyTsutayaAppraisals(){
   setApplyStatus('記録完了：TSUTAYA府中駅前 141枚・820,378円（30%UP込み）／TSUTAYA千歳烏山店 72行・142点・359,200円（査定単価）\nショップ一覧の各店ページで全件見られます。'+(unmatched?'\n在庫と照合できなかった'+unmatched+'件も店ページには記録済みです。':''),true);
  }catch(err){
   setApplyStatus('TSUTAYA査定金額の記録に失敗しました。\n'+(err&&err.message?err.message:String(err))+'\n同じURLをもう一度開くと、不足分だけ再試行します。',false);
+ }
+}
+
+// 2026-12-16 交通費（IC・1人分）を出費へ登録するURL。
+// ログイン済みで ?apply=transport-20261216-558 を開くと1回だけ実行する。
+// 多磨霊園→千歳烏山209円／千歳烏山→府中209円／府中→東府中140円、合計558円。
+// 再実行しても不足分だけ投入し二重記録しない。
+const TRANSPORT_APPLY_PARAM='transport-20261216-558';
+const TRANSPORT_ROWS=[
+ [1,'多磨霊園駅→千歳烏山駅',209],
+ [2,'千歳烏山駅→府中駅',209],
+ [3,'府中駅→東府中駅',140]
+];
+let transportApplyStarted=false;
+async function maybeApplyTransportExpense(){
+ if(transportApplyStarted)return;
+ if(new URLSearchParams(location.search).get('apply')!==TRANSPORT_APPLY_PARAM)return;
+ if(!user)return;
+ transportApplyStarted=true;
+ try{
+  setApplyStatus('交通費3区間・558円を出費に登録しています…');
+  if(TRANSPORT_ROWS.length!==3||TRANSPORT_ROWS.reduce((a,x)=>a+x[2],0)!==558)throw new Error('交通費データの件数・合計が合いません。');
+  const {data:existing,error:selErr}=await sb.from('sales').select('*').eq('sold_at','2026-12-16').ilike('notes','%交通費20261216%');
+  if(selErr)throw selErr;
+  const have=new Set((existing||[]).map(x=>{const m=String(x.notes||'').match(/交通費20261216-#(\d+)/);return m?+m[1]:null;}).filter(Boolean));
+  const rows=TRANSPORT_ROWS.filter(x=>!have.has(x[0])).map(x=>({
+   item_id:null,item_name:'【出費】交通費 '+x[1],quantity:1,amount:-x[2],
+   channel:'京王線（IC・1人分）',sold_at:'2026-12-16',receipt_url:null,
+   notes:'[出費] 交通費20261216-#'+x[0]+' '+x[1]+' IC'+x[2]+'円',updated_by:user.email
+  }));
+  if(rows.length){
+   const {error}=await sb.from('sales').insert(rows);
+   if(error)throw error;
+   await sb.from('activity').insert({actor:user.email,action:'出費記録',detail:'交通費3区間558円（多磨霊園→千歳烏山209円・千歳烏山→府中209円・府中→東府中140円）[交通費20261216]'});
+  }
+  const {data:after,error:afterErr}=await sb.from('sales').select('*').eq('sold_at','2026-12-16').ilike('notes','%交通費20261216%');
+  if(afterErr)throw afterErr;
+  const marked=(after||[]).filter(x=>/交通費20261216-#\d+/.test(String(x.notes||'')));
+  const total=marked.reduce((a,x)=>a+Math.abs(+x.amount||0),0);
+  if(marked.length!==3||total!==558)throw new Error('登録後の確認で件数・合計が合いません: '+marked.length+'件・'+yen(total));
+  const {data:allSales,error:allErr}=await sb.from('sales').select('amount,item_name,notes');
+  if(allErr)throw allErr;
+  const expTotal=(allSales||[]).filter(isExpense).reduce((a,x)=>a+expenseAmt(x),0);
+  const saleTotal=(allSales||[]).filter(x=>!isExpense(x)).reduce((a,x)=>a+(+x.amount||0),0);
+  history.replaceState(null,'',location.pathname+location.hash);
+  await load();switchTab('sales');
+  const ep=document.getElementById('expensePanel');if(ep)ep.open=true;
+  setApplyStatus('登録完了：交通費3区間・558円を出費に入れました\n多磨霊園→千歳烏山 209円／千歳烏山→府中 209円／府中→東府中 140円（IC・1人分）\n出費合計 '+yen(expTotal)+'／売上合計 '+yen(saleTotal)+'／売上−出費 '+yen(saleTotal-expTotal),true);
+ }catch(err){
+  setApplyStatus('交通費の登録に失敗しました。\n'+(err&&err.message?err.message:String(err))+'\n同じURLをもう一度開くと、不足分だけ再試行します。',false);
  }
 }
 
