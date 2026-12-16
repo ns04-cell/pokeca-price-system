@@ -144,7 +144,8 @@ p{margin:var(--s2) 0}.note{margin:var(--s3) 0}.tabpage>*:first-child{margin-top:
 .qtyLabel{font-size:17px;font-weight:800}
 .qtyLabel b{font-size:22px;color:#14532d}
 </style></head><body>
-<div id="login"><h1>ポケカ価格比較</h1><p class="sub">家族共通パスワードを入れてください。在庫データはパスワードを知っている家族だけが見られます。</p>
+<div id="authChecking" class="note" style="max-width:440px;margin:10vh auto;padding:0 16px" role="status">ログイン状態を確認中…</div>
+<div id="login" class="hidden"><h1>ポケカ価格比較</h1><p class="sub">家族共通パスワードを入れてください。一度入れば、同じ端末・同じブラウザでは次回からパスワードなしでそのまま入れます。在庫データはパスワードを知っている家族だけが見られます。</p>
 <form id="loginForm">
 <div class="pw-wrap">
 <input id="password" type="password" placeholder="パスワード" autocomplete="current-password" enterkeyhint="go" required>
@@ -250,18 +251,43 @@ p{margin:var(--s2) 0}.note{margin:var(--s3) 0}.tabpage>*:first-child{margin-top:
 </div>
 <script>
 const cfg=window.POKECA_CONFIG;
-const sb=supabase.createClient(cfg.supabaseUrl,cfg.supabaseAnonKey);
+// 一度ログインしたら、同じ端末・同じブラウザでは次回からパスワードなしで入れるよう
+// SupabaseセッションをlocalStorageに永続化し、期限切れ前に自動更新する。
+// storageKeyは既定のままにして、既にログイン済みの人のセッションを引き継ぐ。
+const sb=supabase.createClient(cfg.supabaseUrl,cfg.supabaseAnonKey,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true,storage:window.localStorage}});
+try{if(navigator.storage&&navigator.storage.persist)navigator.storage.persist();}catch(_){}
 let items=[],storePrices=[],stores=[],sales=[],requests=[],reqFallback=false,user=null,currentStore=null,showAll=false,chipFilter='',selectedArea='',priceChip='',subFilter='';
 const AREAS=['立川','橋本','八王子','新宿','府中','調布','武蔵小金井','高田馬場','稲城','多摩','多摩境','その他'];
 const SEED_STORES=[["ホビーオフ稲城矢野口店","稲城","矢野口"], ["トレファク稲城若葉台店","稲城","若葉台"], ["BOOKOFF SUPER BAZAAR多摩永山店","多摩","京王永山"], ["PAO堀之内店","八王子","京王堀之内"], ["BOOKOFF八王子堀之内店","八王子","京王堀之内"], ["竜星のPAO多摩境店","多摩境","多摩境"], ["BOOKOFFイオン橋本店","橋本","橋本"], ["桃太郎王国相模原橋本店","橋本","橋本"], ["ゼスト相模原店トレカ館","橋本","橋本"], ["ハレツー立川店","立川","立川"], ["竜星のPAO立川店","立川","立川"], ["BOOKOFF SUPER BAZAAR立川駅北口店","立川","立川"], ["駿河屋立川北口店","立川","立川"], ["MINT立川店","立川","立川"], ["ファミコンくん本店","立川","立川"], ["トレファクアニメラボ立川フロム中武店","立川","立川"], ["magi立川駅前店","立川","立川"], ["フルコンプ立川南口店","立川","立川"], ["BIGトレカ立川店","立川","立川"], ["イエローサブマリン立川店","立川","立川"], ["アメニティードリーム立川店","立川","立川"], ["トレカの匠立川店","立川","立川"], ["BOOKOFF PLUS MINANO分倍河原店","府中","分倍河原"], ["TOY PROUD府中店","府中","府中"], ["ENNDAL GAMES調布本店","調布","調布"], ["BOOKOFF京王国領駅前店","調布","国領"], ["BOOKOFF武蔵小金井店","武蔵小金井","武蔵小金井"], ["フルコンプ八王子本店","八王子","八王子"], ["magi八王子オクトーレ店","八王子","八王子"], ["カードウイングス八王子駅前店","八王子","八王子"], ["Japan TCG Center八王子駅前店","八王子","八王子"], ["竜星のPAO八王子店","八王子","八王子"], ["TCG専門店CANTRIP八王子店","八王子","八王子"], ["トレカショップLIG八王子店","八王子","八王子"], ["BOOKOFF八王子駅北口店","八王子","八王子"], ["magi新宿西口店","新宿","新宿"], ["竜星の嵐新宿店","新宿","新宿"], ["フルコンプ新宿南口店","新宿","新宿"], ["シンソク新宿店","新宿","新宿"], ["イエローサブマリン新宿店","新宿","新宿"], ["BOOKOFF PLUS新宿駅西口店","新宿","新宿"], ["TCG ROYAL新宿本店","新宿","新宿"], ["トレカ専門店 極新宿店","新宿","新宿"], ["アメニティードリーム新宿店","新宿","新宿"], ["トレカアビス新宿店","新宿","新宿"], ["ハレツー新宿マルイメン店","新宿","新宿"], ["MINT新宿店","新宿","新宿"], ["駿河屋新宿マルイアネックス店","新宿","新宿"], ["ハレツー高田馬場店","高田馬場","高田馬場"], ["magi高田馬場店","高田馬場","高田馬場"], ["トレカショップLIG高田馬場店","高田馬場","高田馬場"], ["BOOKOFF高田馬場北店","高田馬場","高田馬場"]].map(x=>({name:x[0],area:x[1],station:x[2],memo:'',seed:true}));
 const yen=n=>n==null?'未取得':'¥'+Number(n).toLocaleString();
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-async function init(){
- const {data}=await sb.auth.getSession();
- if(data.session){user=data.session.user;showApp();await load();}
- sb.auth.onAuthStateChange(async(_,s)=>{if(s){user=s.user;showApp();await load();}});
+let enteredUserId=null;
+async function enterApp(session){
+ if(!session||!session.user)return;
+ authChecking.classList.add('hidden');
+ if(enteredUserId===session.user.id){user=session.user;showApp();return;}
+ enteredUserId=session.user.id;user=session.user;showApp();await load();
 }
-function showApp(){login.classList.add('hidden');app.classList.remove('hidden');who.textContent='家族共有でログイン中';}
+function showLogin(){authChecking.classList.add('hidden');app.classList.add('hidden');login.classList.remove('hidden');}
+async function init(){
+ // 保存済みセッションがあればパスワード入力を出さずにそのまま入る。
+ // 確認が終わるまではログイン画面を出さない（入力画面が一瞬見えて再入力と誤解しないため）。
+ sb.auth.onAuthStateChange(async(event,s)=>{
+  if(s){await enterApp(s);}
+  else if(event==='SIGNED_OUT'){enteredUserId=null;user=null;showLogin();}
+ });
+ try{
+  const {data}=await sb.auth.getSession();
+  if(data.session){await enterApp(data.session);return;}
+ }catch(_){}
+ if(!enteredUserId)showLogin();
+}
+// 戻る操作（bfcache）やタブ復帰時も、保存済みセッションでそのまま入れるように再確認する
+window.addEventListener('pageshow',async()=>{
+ if(enteredUserId)return;
+ try{const {data}=await sb.auth.getSession();if(data.session)await enterApp(data.session);}catch(_){}
+});
+function showApp(){authChecking.classList.add('hidden');login.classList.add('hidden');app.classList.remove('hidden');who.textContent='家族共有でログイン中';}
 const FAMILY_EMAIL='n.shungo04@gmail.com';
 togglePw.onclick=()=>{
  const show=password.type==='password';
@@ -292,7 +318,7 @@ loginForm.onsubmit=async e=>{
     data=retry.data;
    }
   }
-  if(data&&data.user){user=data.user;password.value='';showApp();await load();}
+  if(data&&data.user){password.value='';await enterApp(data.session||{user:data.user});}
  }catch(err){
   loginMsg.innerHTML='入れませんでした。もう一度入れてください。<br><span style="font-size:11px;opacity:.75">詳細: '+esc(err&&err.message?err.message:String(err))+'</span>';
   password.select();
