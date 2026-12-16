@@ -306,6 +306,7 @@ async function load(){resultCount&&(resultCount.textContent='読み込み中…'
  try{JSON.parse(localStorage.getItem('pokeca_local_stores')||'[]').forEach(x=>{if(!known.has(x.name))stores.push(x);});}catch(_){}
  activity.innerHTML=(c.data||[]).filter(x=>x.action!=='目安箱').map(x=>esc(new Date(x.created_at).toLocaleString('ja-JP'))+' '+esc(x.actor||'')+' '+esc(x.action||'')+' '+esc(x.detail||'')).join('<br>');
  render();renderStores();renderSales();await loadRequests();if(currentStore)showStore(currentStore);
+ maybeApplyFuchuSale();
 }
 function shopRange(it){
  const ps=storePrices.filter(p=>p.item_id===it.id&&p.buy_price!=null).map(p=>p.buy_price);
@@ -698,5 +699,138 @@ reqForm.onsubmit=async e=>{e.preventDefault();
  reqMsg.textContent='目安箱に入れました。ありがとう！';reqBody.value='';
  await loadRequests();
 };
+
+// 2026-12-16 TSUTAYA府中駅前 売却16点の反映用URL。
+// ログイン済みで ?apply=fuchu-20261216-62140 を開くと1回だけ実行する。
+// レシート画像は公開コードへ埋め込まないため、この経路では添付しない。
+const FUCHU_APPLY_PARAM='fuchu-20261216-62140';
+const FUCHU_MARKER='[府中20261216-16点]';
+const FUCHU_SALES=[
+ ['ブースターex SAR','ブースターex','SV8a 202/187',4680,0],
+ ['サザレ SAR','サザレ','SV5a 092/066',7800,0],
+ ['ヒカリ SAR','ヒカリ','M2 115/080',1950,0],
+ ['サザレ SAR','サザレ','SV5a 092/066',7800,0],
+ ['ミツルの思いやり SAR','ミツルの思いやり','M1S 091/063',390,1],
+ ['ミツルの思いやり SAR','ミツルの思いやり','M1S 091/063',390,1],
+ ['スグリ SAR','スグリ','SV8a 230/187',780,1],
+ ['グルーシャ SAR','グルーシャ','SV2P 095/071',2080,0],
+ ['ロケット団のミュウツーex UR','ロケット団のミュウツーex','SV10 130/098',5200,0],
+ ['ヒビキのホウオウex UR','ヒビキのホウオウex','SV9a 090/063',3250,0],
+ ['ピカチュウex UR','ピカチュウex','SV8a 236/187',5850,0],
+ ['マスカーニャex SAR','マスカーニャex','SV1a 096/073',5200,0],
+ ['メガズルズキンex SAR','メガズルズキンex','M2a 241/193',650,0],
+ ['カメックス&ポッチャマGX HR','カメックス&ポッチャマGX','SM11a 076/064',13000,0],
+ ['メガリザードンXex SR','メガリザードンXex','M2 094/080',2080,0],
+ ['夜のタンカ UR','夜のタンカ','SV8 137/106',1040,0]
+].map(x=>({item_name:x[0],match_name:x[1],code:x[2],amount:x[3],target_qty:x[4],quantity:1,channel:'TSUTAYA府中駅前',sold_at:'2026-12-16'}));
+let fuchuApplyStarted=false;
+function normCardCode(c){
+ const m=String(c||'').toUpperCase().replace(/\s+/g,'').match(/^([A-Z0-9]+)(\d+)\/(\d+)$/);
+ return m?m[1]+(+m[2])+'/'+(+m[3]):String(c||'').toUpperCase().replace(/\s+/g,'');
+}
+function applyStatusBox(){
+ let box=document.getElementById('applyStatus');
+ if(!box){
+  box=document.createElement('div');box.id='applyStatus';box.setAttribute('role','status');
+  box.style.cssText='position:fixed;left:12px;right:12px;bottom:88px;z-index:90;background:#fff7ed;border:3px solid #9a3412;border-radius:16px;padding:16px;font-size:17px;line-height:1.5;box-shadow:0 8px 30px #0004;white-space:pre-wrap';
+  document.body.appendChild(box);
+ }
+ return box;
+}
+function setApplyStatus(text,ok){
+ const box=applyStatusBox();box.textContent=text;
+ if(ok===true){box.style.background='#f0fdf4';box.style.borderColor='#166534';}
+ if(ok===false){box.style.background='#fef2f2';box.style.borderColor='#b91c1c';}
+}
+async function maybeApplyFuchuSale(){
+ if(fuchuApplyStarted)return;
+ if(new URLSearchParams(location.search).get('apply')!==FUCHU_APPLY_PARAM)return;
+ if(!user)return;
+ fuchuApplyStarted=true;
+ try{
+  setApplyStatus('府中売却16点・62,140円を反映しています…');
+  if(FUCHU_SALES.length!==16||FUCHU_SALES.reduce((a,x)=>a+x.amount,0)!==62140)throw new Error('売却データの件数・合計が合いません。');
+  const [{data:allItems,error:itemErr},{data:existing,error:saleErr}]=await Promise.all([
+   sb.from('items').select('*'),
+   sb.from('sales').select('*').eq('channel','TSUTAYA府中駅前').eq('sold_at','2026-12-16')
+  ]);
+  if(itemErr)throw itemErr;if(saleErr)throw saleErr;
+  const matched=FUCHU_SALES.map(sale=>{
+   const cand=(allItems||[]).filter(it=>it.name===sale.match_name&&normCardCode(it.code)===normCardCode(sale.code));
+   if(cand.length!==1)throw new Error('在庫を一意に特定できません: '+sale.item_name+' '+sale.code+'（候補'+cand.length+'件）');
+   return {...sale,item:cand[0]};
+  });
+  const key=x=>x.item_name+'|'+(+x.amount||0);
+  const expected=new Map();FUCHU_SALES.forEach(x=>expected.set(key(x),(expected.get(key(x))||0)+1));
+  const marked=(existing||[]).filter(x=>String(x.notes||'').includes(FUCHU_MARKER));
+  const unmarkedSame=(existing||[]).filter(x=>!String(x.notes||'').includes(FUCHU_MARKER)&&expected.has(key(x)));
+  if(unmarkedSame.length)throw new Error('同じ売却らしき記録が既に'+unmarkedSame.length+'件あります。二重投入を避けるため中止しました。');
+  const have=new Map();marked.forEach(x=>have.set(key(x),(have.get(key(x))||0)+1));
+  for(const [k,n] of have){if(n>(expected.get(k)||0))throw new Error('反映済み記録が想定より多いため中止しました: '+k);}
+  const missing=[];
+  const seen=new Map();
+  for(const sale of matched){
+   const k=key(sale),n=(seen.get(k)||0)+1;seen.set(k,n);
+   if(n>(have.get(k)||0))missing.push(sale);
+  }
+  let changed=false;
+  const booster=matched[0].item;
+  if(missing.some(x=>x.item.id===booster.id)&&(+booster.quantity||0)===0){
+   const {error}=await sb.from('items').update({quantity:1,updated_by:user.email,updated_at:new Date().toISOString()}).eq('id',booster.id);
+   if(error)throw error;
+   booster.quantity=1;changed=true;
+   setApplyStatus('ブースターexの在庫を0→1に戻しました。売却16点を反映しています…');
+  }
+  for(const sale of missing){
+   const {error}=await sb.from('sales').insert({
+    item_id:sale.item.id,item_name:sale.item_name,quantity:1,amount:sale.amount,
+    channel:sale.channel,sold_at:sale.sold_at,receipt_url:null,
+    notes:'府中30%UP込み '+FUCHU_MARKER+' 型番:'+sale.code,updated_by:user.email
+   });
+   if(error)throw error;
+   changed=true;
+  }
+  const groups=new Map();
+  matched.forEach(sale=>{
+   const g=groups.get(sale.item.id)||{item:sale.item,target_qty:sale.target_qty,sold:0};
+   g.sold++;groups.set(sale.item.id,g);
+  });
+  const warnings=[];
+  for(const g of groups.values()){
+   const current=+g.item.quantity||0;
+   const expectedPre=g.target_qty+g.sold;
+   let finalQty=current;
+   if(current>g.target_qty)finalQty=current>expectedPre?current-g.sold:g.target_qty;
+   else if(current<g.target_qty)warnings.push(g.item.name+'の在庫が想定より少ない（現在'+current+'）ため増やしていません。');
+   if(finalQty!==current){
+    const {error}=await sb.from('items').update({quantity:finalQty,updated_by:user.email,updated_at:new Date().toISOString()}).eq('id',g.item.id);
+    if(error)throw error;
+    g.item.quantity=finalQty;changed=true;
+   }
+  }
+  const [{data:batch,error:batchErr},{data:itemsAfter,error:itemsAfterErr},{data:salesAfter,error:salesAfterErr},{data:logs,error:logErr}]=await Promise.all([
+   sb.from('sales').select('*').eq('channel','TSUTAYA府中駅前').eq('sold_at','2026-12-16'),
+   sb.from('items').select('quantity'),
+   sb.from('sales').select('amount,item_name,notes'),
+   sb.from('activity').select('id').eq('action','売却記録').ilike('detail','%'+FUCHU_MARKER+'%').limit(1)
+  ]);
+  if(batchErr)throw batchErr;if(itemsAfterErr)throw itemsAfterErr;if(salesAfterErr)throw salesAfterErr;if(logErr)throw logErr;
+  const batchMarked=(batch||[]).filter(x=>String(x.notes||'').includes(FUCHU_MARKER));
+  const batchTotal=batchMarked.reduce((a,x)=>a+(+x.amount||0),0);
+  if(batchMarked.length!==16||batchTotal!==62140)throw new Error('反映後の確認で件数・合計が合いません: '+batchMarked.length+'件・'+yen(batchTotal));
+  if(changed&&!(logs||[]).length){
+   const {error}=await sb.from('activity').insert({actor:user.email,action:'売却記録',detail:'TSUTAYA府中駅前 16点 62,140円 '+FUCHU_MARKER});
+   if(error)throw error;
+  }
+  const stock=(itemsAfter||[]).reduce((a,x)=>a+(+x.quantity||0),0);
+  const saleRows=(salesAfter||[]).filter(x=>!isExpense(x));
+  const salesTotalAfter=saleRows.reduce((a,x)=>a+(+x.amount||0),0);
+  history.replaceState(null,'',location.pathname+location.hash);
+  await load();switchTab('sales');
+  setApplyStatus('反映完了：府中売却16点・62,140円\n売上合計 '+yen(salesTotalAfter)+'（'+saleRows.length+'件）／在庫 '+stock.toLocaleString()+'点\nレシート写真はこの経路では添付していません。'+(warnings.length?'\n注意：'+warnings.join('\n'):''),true);
+ }catch(err){
+  setApplyStatus('府中売却の反映に失敗しました。\n'+(err&&err.message?err.message:String(err))+'\n同じURLをもう一度開くと、不足分だけ再試行します。',false);
+ }
+}
 init();
 </script></body></html>
