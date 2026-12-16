@@ -374,15 +374,65 @@ function priceRow(it){
 }
 
 const TRAINER_NAMES=['ネリネ','リップ','ルチア','ルスワール','マチス','グラジオ','化石研究員','エリカ','ピーニャ','カシオペア','メロン','トウコ','ツツジ','キバナ','ミツル','ユカリ','モモワロウ','モノマネむすめ','セキ','シロナ','カトレア','アンズ','カナリィ','ヒビキ','アクロマ','ネモ','ザクロ','カキツバタ','グルーシャ','サワロ','アセロラ','マツバ','タロ','ムサシとコジロウ','カスミ','アカマツ','スグリ','ナタネ','ナンジャモ','ブライア','ジニア','シトロン','ヒカリ','ベル','パラソルおねえさん','ラジュルネ','サザレ','ウツギ博士','Nの','メイの','ボタン','チェレン','ルミタン'];
+// セット別の番号帯（開始番号→レアリティ）。総数を超える番号はAR／SR／SAR／UR等の
+// 実在レアリティに振り分ける。
+const RARITY_RANGES={
+ BW6:[[60,'SR']],XY3:[[97,'SR']],SC:[[21,'SR']],MBD:[[22,'その他']],MC:[[743,'SAR']],
+ M1L:[[64,'AR'],[70,'SR'],[86,'SAR'],[92,'UR']],M1S:[[64,'AR'],[70,'SR'],[86,'SAR'],[92,'UR']],
+ M2:[[81,'AR'],[93,'SR'],[109,'SAR'],[116,'UR']],M2a:[[194,'AR'],[216,'SR'],[233,'SAR'],[249,'UR']],
+ M3:[[81,'AR'],[93,'SR'],[109,'SAR'],[117,'UR']],M4:[[84,'AR'],[96,'SR'],[112,'SAR'],[118,'UR']],
+ M5:[[82,'AR'],[94,'SR'],[110,'SAR'],[117,'UR']],M6:[[77,'AR'],[89,'SR'],[105,'SAR'],[112,'UR']],
+ S12a:[[173,'AR'],[182,'SAR'],[245,'UR']],S8b:[[185,'CHR'],[217,'CSR'],[249,'SR'],[279,'HR'],[285,'UR']],
+ SM6b:[[67,'SR'],[78,'HR'],[83,'UR']],SM8:[[96,'SR'],[109,'HR'],[114,'UR']],
+ SM8b:[[151,'SR'],[162,'SSR']],SM9:[[96,'SR'],[109,'HR'],[114,'UR']],
+ SM9a:[[56,'SR'],[67,'HR'],[73,'UR']],SM10:[[96,'SR'],[109,'HR'],[114,'UR']],
+ SM10a:[[55,'SR'],[63,'HR'],[69,'UR']],SM10b:[[55,'CHR'],[65,'SR']],
+ SM11:[[95,'SR'],[108,'HR'],[113,'UR']],SM11a:[[65,'SR'],[75,'HR'],[81,'UR']],
+ SM11b:[[50,'CHR']],SM12:[[96,'SR'],[109,'HR'],[114,'UR']],
+ SM12a:[[174,'SR'],[184,'CHR'],[218,'HR'],[226,'UR']],
+ SV1S:[[79,'AR'],[91,'SR'],[103,'SAR'],[108,'UR']],SV1V:[[79,'AR'],[91,'SR'],[103,'SAR'],[108,'UR']],
+ SV1a:[[74,'AR'],[82,'SR'],[94,'SAR'],[100,'UR']],SV2D:[[72,'AR'],[80,'SR'],[91,'SAR'],[96,'UR']],
+ SV2P:[[72,'AR'],[80,'SR'],[91,'SAR'],[96,'UR']],SV2a:[[166,'AR'],[184,'SR'],[200,'SAR'],[208,'UR']],
+ SV3:[[109,'AR'],[122,'SR'],[134,'SAR'],[140,'UR']],SV3a:[[63,'AR'],[71,'SR'],[83,'SAR'],[90,'UR']],
+ SV4K:[[67,'AR'],[75,'SR'],[87,'SAR'],[93,'UR']],SV4M:[[67,'AR'],[75,'SR'],[87,'SAR'],[93,'UR']],
+ SV4a:[[191,'AR'],[300,'SR'],[330,'SAR'],[360,'UR']],SV5K:[[72,'AR'],[80,'SR'],[92,'SAR'],[98,'UR']],
+ SV5M:[[72,'AR'],[80,'SR'],[92,'SAR'],[98,'UR']],SV5a:[[67,'AR'],[75,'SR'],[88,'SAR'],[93,'UR']],
+ SV6:[[102,'AR'],[115,'SR'],[125,'SAR'],[132,'UR']],SV6a:[[65,'AR'],[73,'SR'],[85,'SAR'],[92,'UR']],
+ SV7:[[103,'AR'],[116,'SR'],[127,'SAR'],[133,'UR']],SV7a:[[65,'AR'],[73,'SR'],[85,'SAR'],[92,'UR']],
+ SV8:[[107,'AR'],[120,'SR'],[132,'SAR'],[138,'UR']],SV8a:[[188,'SR'],[201,'SAR'],[238,'UR']],
+ SV9:[[101,'AR'],[114,'SR'],[125,'SAR'],[131,'UR']],SV9a:[[64,'AR'],[73,'SR'],[84,'SAR'],[90,'UR']],
+ SV10:[[99,'AR'],[111,'SR'],[124,'SAR'],[130,'UR']],
+ SV11B:[[87,'AR'],[103,'その他'],[159,'SR'],[166,'SAR'],[174,'BWR']],
+ SV11W:[[87,'AR'],[103,'その他'],[159,'SR'],[166,'SAR'],[174,'BWR']]
+};
 function itemRarity(it){
  const t=((it&&it.name)||'')+' '+((it&&it.notes)||'')+' '+((it&&it.code)||'');
- if(/その他SR|\bSR\b|スペシャルアート/.test(t))return 'SR';
- if(/その他AR|\bAR\b|アートレア/.test(t))return 'AR';
- if(/\bSAR\b/.test(t))return 'SAR';
- if(/\bUR\b|ウルトラレア/.test(t))return 'UR';
+ if(/\bSAR\b|スペシャルアートレア/.test(t))return 'SAR';
+ if(/その他SR/.test(t))return 'SR';
+ if(/その他AR/.test(t))return 'AR';
+ if(/\bCSR\b/.test(t))return 'CSR';
  if(/\bCHR\b/.test(t))return 'CHR';
- const m=String((it&&it.code)||'').match(/(\d+)\s*\/\s*(\d+)/);
- if(m&&+m[1]>+m[2])return 'シークレット';
+ if(/\bSSR\b/.test(t))return 'SSR';
+ if(/\bBWR\b/.test(t))return 'BWR';
+ if(/\bHR\b/.test(t))return 'HR';
+ if(/\bSR\b/.test(t))return 'SR';
+ if(/\bAR\b|アートレア/.test(t))return 'AR';
+ if(/\bUR\b|ウルトラレア/.test(t))return 'UR';
+ const m=String((it&&it.code)||'').match(/([A-Za-z0-9]+)\s+(\d+)\s*\/\s*(\d+)/);
+ if(!m)return 'その他';
+ const set=m[1],num=+m[2],over=num-(+m[3]);
+ const ranges=RARITY_RANGES[set];
+ if(ranges&&num>=ranges[0][0]){let r='その他';for(const[start,name]of ranges){if(num>=start)r=name;}return r;}
+ if(over<=0)return 'その他';
+ // 未登録セットの汎用判定（SV／MEGA系はAR→SR→SAR→URの番号帯）
+ if(/^(SV|M\d)/.test(set)){
+  const isExTrainer=/ex|GX|VMAX|VSTAR|V$/.test((it&&it.name)||'')||itemKind(it)==='トレーナー';
+  if(!isExTrainer&&over<=18)return 'AR';
+  if(over<=20)return 'SR';
+  if(over<=28)return 'SAR';
+  return 'UR';
+ }
+ if(/^SM/.test(set))return 'SR';
  return 'その他';
 }
 function itemKind(it){
@@ -395,13 +445,13 @@ function itemKind(it){
  return 'ポケモン';
 }
 function singleSub(it){return itemKind(it)+'／'+itemRarity(it);}
-const SUB_FILTERS=['','ポケモン','トレーナー','グッズ','スタジアム','エネルギー','SAR','SR','AR','UR','CHR','シークレット','その他'];
+const SUB_FILTERS=['','ポケモン','トレーナー','グッズ','スタジアム','エネルギー','SAR','SR','AR','UR','CHR','CSR','HR','SSR','BWR','その他'];
 function matchSub(it){return !subFilter||itemKind(it)===subFilter||itemRarity(it)===subFilter;}
 function renderSubChips(){
  const show=chipFilter==='カード'||priceChip==='カード'||cat.value==='カード';
  [document.getElementById('subChips'),document.getElementById('priceSubChips')].forEach(el=>{
   if(!el)return;el.classList.toggle('hidden',!show);
-  el.innerHTML=SUB_FILTERS.map(v=>`<button class="ghost chip ${subFilter===v?'on':''}" data-sub="${v}">${v||'シングルすべて'}</button>`).join('');
+  el.innerHTML=SUB_FILTERS.map(v=>`<button class="ghost chip ${subFilter===v?'on':''}" data-sub="${v}">${v==='SAR'?'SAR（スペシャルアートレア）':v||'シングルすべて'}</button>`).join('');
   el.querySelectorAll('[data-sub]').forEach(b=>b.onclick=()=>{subFilter=b.dataset.sub;render();});
  });
 }
