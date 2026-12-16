@@ -127,7 +127,6 @@ p{margin:var(--s2) 0}.note{margin:var(--s3) 0}.tabpage>*:first-child{margin-top:
 .salesPanel{border-left:8px solid #94a3b8}
 #salesCatPanel{border-left-color:#166534}
 #salesChannelPanel{border-left-color:#1d4ed8}
-#salesMonthPanel{border-left-color:#6d28d9}
 #salesSinglePanel{border-left-color:#db2777}
 #salesPhotoPanel{border-left-color:#d97706}
 #salesDetailPanel{border-left-color:#9a3412}
@@ -256,7 +255,6 @@ p{margin:var(--s2) 0}.note{margin:var(--s3) 0}.tabpage>*:first-child{margin-top:
 <div class="salesTools">
 <details class="salesPanel" id="salesCatPanel"><summary class="toggleSum"><span class="sumTxt">分類別の売上</span><span class="sumState"></span><span class="chev" aria-hidden="true">▼</span></summary><div class="panelBody" id="salesByCat">読み込み中…</div></details>
 <details class="salesPanel" id="salesChannelPanel"><summary class="toggleSum"><span class="sumTxt">売却先別の売上</span><span class="sumState"></span><span class="chev" aria-hidden="true">▼</span></summary><div class="panelBody" id="salesByChannel">読み込み中…</div></details>
-<details class="salesPanel" id="salesMonthPanel"><summary class="toggleSum"><span class="sumTxt">月別の売上</span><span class="sumState"></span><span class="chev" aria-hidden="true">▼</span></summary><div class="panelBody" id="salesByMonth">読み込み中…</div></details>
 <details class="salesPanel" id="salesSinglePanel"><summary class="toggleSum"><span class="sumTxt">シングル内訳（分類・レアリティ別）</span><span class="sumState"></span><span class="chev" aria-hidden="true">▼</span></summary><div class="panelBody" id="salesBySingle">読み込み中…</div></details>
 <details class="salesPanel" id="expensePanel"><summary class="toggleSum"><span class="sumTxt">購入・出費の詳細（売上とは別）</span><span class="sumState"></span><span class="chev" aria-hidden="true">▼</span></summary><div class="panelBody" id="expenseList">読み込み中…</div></details>
 <details class="salesPanel" id="salesPhotoPanel"><summary class="toggleSum"><span class="sumTxt">売却写真だけ見る</span><span class="sumState"></span><span class="chev" aria-hidden="true">▼</span></summary><div class="panelBody" id="salesPhotos">読み込み中…</div></details>
@@ -600,8 +598,6 @@ function renderSales(){
  saleItemNames.innerHTML=items.map(i=>`<option value="${esc(i.name)}">`).join('');
  salesByCat.innerHTML=aggHTML(aggregateSales(x=>saleCategory(x)==='カード'?'シングル（カード）':saleCategory(x)),total);
  salesByChannel.innerHTML=aggHTML(aggregateSales(x=>x.channel||'売却先未記録'),total);
- const byMonth=aggregateSales(x=>String(x.sold_at||'').slice(0,7)||'日付未記録').sort((a,b)=>b.name.localeCompare(a.name));
- salesByMonth.innerHTML=aggHTML(byMonth,total);
  const singleSales=saleRows.filter(x=>saleCategory(x)==='カード');
  const singleTotal=singleSales.reduce((sum,x)=>sum+(+x.amount||0),0);
  const byKind=aggregateSales(x=>{const it=items.find(i=>i.id===x.item_id)||items.find(i=>i.name===x.item_name);return saleCategory(x)==='カード'?itemKind(it||{name:x.item_name}):null;},singleSales).filter(r=>r.name!=='未記録');
