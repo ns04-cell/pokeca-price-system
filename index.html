@@ -131,6 +131,12 @@ p{margin:var(--s2) 0}.note{margin:var(--s3) 0}.tabpage>*:first-child{margin-top:
 #salesSinglePanel{border-left-color:#db2777}
 #salesPhotoPanel{border-left-color:#d97706}
 #salesDetailPanel{border-left-color:#9a3412}
+#expensePanel{border-left-color:#b91c1c}
+#tab-sales .stat.expenseStat{border-color:#b91c1c;background:#fef2f2}
+#expenseTotal{color:#b91c1c;font-size:32px}
+#expenseFormToggle{background:#b91c1c;color:#fff;border-color:#7f1d1d;width:100%;padding:16px;font-size:18px;margin-top:12px}
+.expenseAmt{color:#b91c1c}
+.netLine{font-weight:800;font-size:18px;margin:12px 0 0}
 #saleFormToggle{background:#9a3412;color:#fff;border-color:#7c2d12}
 .badge.sell{background:#16a34a;color:#fff}
 .aggBar i{background:linear-gradient(90deg,#166534,#22c55e)}
@@ -211,7 +217,8 @@ p{margin:var(--s2) 0}.note{margin:var(--s3) 0}.tabpage>*:first-child{margin-top:
 <div class="grid" id="storeGrid"></div></div>
 <div id="storeDetail" class="hidden"></div></section>
 <section class="tabpage" id="tab-sales"><h2>売却記録</h2>
-<div class="stat" style="margin-bottom:16px"><span>売上合計</span><b id="salesTotal">¥0</b><span id="salesCount"></span></div>
+<div class="stat" style="margin-bottom:12px"><span>売上合計（出費は含みません）</span><b id="salesTotal">¥0</b><span id="salesCount"></span></div>
+<div class="stat expenseStat" style="margin-bottom:16px"><span>購入・出費合計（売上とは別）</span><b id="expenseTotal">¥0</b><span id="expenseCount"></span><div class="netLine" id="netTotal"></div></div>
 <button id="saleFormToggle" style="width:100%;padding:16px;font-size:18px" aria-expanded="false">＋ 売却を記録（レシート写真つき）</button>
 <form class="card hidden" id="saleForm"><b style="font-size:20px">売却を記録する</b>
 <label>売ったもの<input id="saleItem" list="saleItemNames" placeholder="アイテム名を検索・入力" required autocomplete="off"><datalist id="saleItemNames"></datalist></label>
@@ -237,11 +244,21 @@ p{margin:var(--s2) 0}.note{margin:var(--s3) 0}.tabpage>*:first-child{margin-top:
 <button type="button" class="ghost" id="editSaleCancel">キャンセル</button>
 <span class="note" id="editSaleMsg" role="status"></span></form>
 <input id="salePhotoQuick" type="file" accept="image/*" class="hidden" aria-label="レシート写真を選ぶ">
+<button id="expenseFormToggle" aria-expanded="false">＋ 購入・出費を記録（売上とは別）</button>
+<form class="card hidden" id="expenseForm"><b style="font-size:20px">購入・出費を記録する</b>
+<p class="hint" style="margin:0">福袋・BOX購入などの出費です。売上には混ぜず、別に表示します。</p>
+<label>買ったもの<input id="expenseItem" placeholder="例：ポケモンカード福袋" required autocomplete="off"></label>
+<label>金額（円）<input id="expenseAmount" type="number" inputmode="numeric" placeholder="例：15000" required></label>
+<label>購入先<input id="expenseChannel" placeholder="例：TSUTAYA千歳烏山店"></label>
+<label>購入日<input id="expenseDate" type="date"></label>
+<label>レシート写真（任意）<input id="expensePhoto" type="file" accept="image/*"></label>
+<button type="submit">この出費を記録する</button><span class="note" id="expenseMsg" role="status"></span></form>
 <div class="salesTools">
 <details class="salesPanel" id="salesCatPanel"><summary class="toggleSum"><span class="sumTxt">分類別の売上</span><span class="sumState"></span><span class="chev" aria-hidden="true">▼</span></summary><div class="panelBody" id="salesByCat">読み込み中…</div></details>
 <details class="salesPanel" id="salesChannelPanel"><summary class="toggleSum"><span class="sumTxt">売却先別の売上</span><span class="sumState"></span><span class="chev" aria-hidden="true">▼</span></summary><div class="panelBody" id="salesByChannel">読み込み中…</div></details>
 <details class="salesPanel" id="salesMonthPanel"><summary class="toggleSum"><span class="sumTxt">月別の売上</span><span class="sumState"></span><span class="chev" aria-hidden="true">▼</span></summary><div class="panelBody" id="salesByMonth">読み込み中…</div></details>
 <details class="salesPanel" id="salesSinglePanel"><summary class="toggleSum"><span class="sumTxt">シングル内訳（分類・レアリティ別）</span><span class="sumState"></span><span class="chev" aria-hidden="true">▼</span></summary><div class="panelBody" id="salesBySingle">読み込み中…</div></details>
+<details class="salesPanel" id="expensePanel"><summary class="toggleSum"><span class="sumTxt">購入・出費の詳細（売上とは別）</span><span class="sumState"></span><span class="chev" aria-hidden="true">▼</span></summary><div class="panelBody" id="expenseList">読み込み中…</div></details>
 <details class="salesPanel" id="salesPhotoPanel"><summary class="toggleSum"><span class="sumTxt">売却写真だけ見る</span><span class="sumState"></span><span class="chev" aria-hidden="true">▼</span></summary><div class="panelBody" id="salesPhotos">読み込み中…</div></details>
 <details class="salesPanel" id="salesDetailPanel"><summary class="toggleSum"><span class="sumTxt">売却した詳細</span><span class="sumState"></span><span class="chev" aria-hidden="true">▼</span></summary><div class="panelBody">
 <select id="salesCatFilter" class="salesFilter" aria-label="分類で絞り込み"><option value="">すべての分類</option><option>BOX</option><option>カード</option><option>PSA</option><option>デッキ</option><option>その他</option></select>
@@ -558,9 +575,13 @@ function aggHTML(rows,total){
   return `<div class="aggRow"><span class="aggName">${esc(r.name)}<span class="meta"> ${r.count}件・${r.qty}点・${pct}%</span></span><span class="aggAmt">${yen(r.amount)}</span><span class="aggBar" aria-hidden="true"><i style="width:${Math.max(2,Math.round(r.amount/max*100))}%"></i></span></div>`;
  }).join('');
 }
-function aggregateSales(keyFn){
+// 購入・出費は売上と分ける。仮登録（金額マイナス／【出費】表記）も出費として扱う。
+function isExpense(x){return (+x.amount||0)<0||/^【出費】/.test(String(x.item_name||''))||String(x.notes||'').includes('[出費]');}
+function expenseName(x){return String(x.item_name||'出費').replace(/^【出費】/,'');}
+function expenseAmt(x){return Math.abs(+x.amount||0);}
+function aggregateSales(keyFn,rows){
  const m=new Map();
- sales.forEach(x=>{
+ (rows||sales.filter(x=>!isExpense(x))).forEach(x=>{
   const k=keyFn(x)||'未記録';
   const r=m.get(k)||{name:k,amount:0,count:0,qty:0};
   r.amount+=+x.amount||0;r.count++;r.qty+=+x.quantity||1;m.set(k,r);
@@ -568,33 +589,40 @@ function aggregateSales(keyFn){
  return [...m.values()].sort((a,b)=>b.amount-a.amount);
 }
 function renderSales(){
- const total=sales.reduce((sum,x)=>sum+(+x.amount||0),0);
- const qty=sales.reduce((sum,x)=>sum+(+x.quantity||1),0);
- salesTotal.textContent=yen(total);salesCount.textContent=sales.length+'件・'+qty+'点';
+ const saleRows=sales.filter(x=>!isExpense(x));
+ const expenseRows=sales.filter(isExpense);
+ const total=saleRows.reduce((sum,x)=>sum+(+x.amount||0),0);
+ const qty=saleRows.reduce((sum,x)=>sum+(+x.quantity||1),0);
+ const expTotal=expenseRows.reduce((sum,x)=>sum+expenseAmt(x),0);
+ salesTotal.textContent=yen(total);salesCount.textContent=saleRows.length+'件・'+qty+'点';
+ expenseTotal.textContent=yen(expTotal);expenseCount.textContent=expenseRows.length+'件';
+ netTotal.textContent='売上 − 出費 = '+yen(total-expTotal);
  saleItemNames.innerHTML=items.map(i=>`<option value="${esc(i.name)}">`).join('');
  salesByCat.innerHTML=aggHTML(aggregateSales(x=>saleCategory(x)==='カード'?'シングル（カード）':saleCategory(x)),total);
  salesByChannel.innerHTML=aggHTML(aggregateSales(x=>x.channel||'売却先未記録'),total);
  const byMonth=aggregateSales(x=>String(x.sold_at||'').slice(0,7)||'日付未記録').sort((a,b)=>b.name.localeCompare(a.name));
  salesByMonth.innerHTML=aggHTML(byMonth,total);
- const singleSales=sales.filter(x=>saleCategory(x)==='カード');
+ const singleSales=saleRows.filter(x=>saleCategory(x)==='カード');
  const singleTotal=singleSales.reduce((sum,x)=>sum+(+x.amount||0),0);
- const byKind=aggregateSales(x=>{const it=items.find(i=>i.id===x.item_id)||items.find(i=>i.name===x.item_name);return saleCategory(x)==='カード'?itemKind(it||{name:x.item_name}):null;}).filter(r=>r.name!=='未記録');
- const byRarity=aggregateSales(x=>{const it=items.find(i=>i.id===x.item_id)||items.find(i=>i.name===x.item_name);return saleCategory(x)==='カード'?itemRarity(it||{name:x.item_name}):null;}).filter(r=>r.name!=='未記録');
+ const byKind=aggregateSales(x=>{const it=items.find(i=>i.id===x.item_id)||items.find(i=>i.name===x.item_name);return saleCategory(x)==='カード'?itemKind(it||{name:x.item_name}):null;},singleSales).filter(r=>r.name!=='未記録');
+ const byRarity=aggregateSales(x=>{const it=items.find(i=>i.id===x.item_id)||items.find(i=>i.name===x.item_name);return saleCategory(x)==='カード'?itemRarity(it||{name:x.item_name}):null;},singleSales).filter(r=>r.name!=='未記録');
  salesBySingle.innerHTML=singleSales.length?'<b>分類別</b>'+aggHTML(byKind,singleTotal)+'<b style="display:block;margin-top:16px">レアリティ別</b>'+aggHTML(byRarity,singleTotal):'<p class="note">シングルの売却記録はまだありません。</p>';
- const photos=sales.filter(x=>x.receipt_url);
+ const photos=saleRows.filter(x=>x.receipt_url);
  salesPhotos.innerHTML=photos.length?'<div class="photoGrid">'+photos.map(x=>`<figure><img src="${esc(x.receipt_url)}" alt="売却写真" loading="lazy" onclick="showPhoto(this.src)"><figcaption>${esc(x.sold_at||'')} ${esc(x.channel||'')}<br>${esc(x.item_name||'')} ${yen(x.amount)}</figcaption></figure>`).join('')+'</div>':'<p class="note">売却写真はまだありません。売却記録にレシート写真を付けるとここに並びます。</p>';
  const f=document.getElementById('salesCatFilter')?.value||'';
- const list=f?sales.filter(x=>saleCategory(x)===f):sales;
+ const list=f?saleRows.filter(x=>saleCategory(x)===f):saleRows;
  salesList.innerHTML=list.length?list.map(x=>{
   const q=+x.quantity||1;const unit=q?Math.round((+x.amount||0)/q):(+x.amount||0);
   return `<div class="saleDetail"><div class="saleTop"><b>${esc(x.item_name||'商品名未記録')}</b><span class="saleAmt">${yen(x.amount)}</span></div><div class="meta"><span class="badge">${esc(saleCategory(x)==='カード'?'シングル':saleCategory(x))}</span> ${esc(x.sold_at||'日付未記録')} ／ ${esc(x.channel||'売却先未記録')} ／ ${q}個 ／ 単価 ${yen(unit)}${x.notes?' ／ '+esc(x.notes):''}</div>${x.receipt_url?`<img src="${esc(x.receipt_url)}" alt="レシート" loading="lazy" onclick="showPhoto(this.src)" style="width:72px;height:72px;object-fit:cover;border-radius:10px;border:2px solid #94a3b8;cursor:pointer;margin-top:8px"><div class="meta">レシート写真（タップで拡大）</div>`:''}<div class="saleActions"><button type="button" class="ghost photoBtn" onclick="addSalePhoto('${x.id}')">${x.receipt_url?'📷 写真を変更':'📷 レシート写真を追加'}</button><button type="button" class="ghost" onclick="editSale('${x.id}')">✏️ 編集</button></div></div>`;
- }).join(''):(sales.length?'この分類の売却記録はありません。':'売却記録はまだありません。「売却を記録」からレシート写真つきで登録できます。');
+ }).join(''):(saleRows.length?'この分類の売却記録はありません。':'売却記録はまだありません。「売却を記録」からレシート写真つきで登録できます。');
+ expenseList.innerHTML=expenseRows.length?expenseRows.map(x=>`<div class="saleDetail"><div class="saleTop"><b>${esc(expenseName(x))}</b><span class="saleAmt expenseAmt">−${yen(expenseAmt(x))}</span></div><div class="meta"><span class="badge">出費</span> ${esc(x.sold_at||'日付未記録')} ／ ${esc(x.channel||'購入先未記録')}</div>${x.receipt_url?`<img src="${esc(x.receipt_url)}" alt="出費レシート" loading="lazy" onclick="showPhoto(this.src)" style="width:72px;height:72px;object-fit:cover;border-radius:10px;border:2px solid #94a3b8;cursor:pointer;margin-top:8px"><div class="meta">レシート写真（タップで拡大）</div>`:''}</div>`).join(''):'<p class="note">購入・出費の記録はまだありません。</p>';
 }
 document.getElementById('salesCatFilter').onchange=renderSales;
 window.showPhoto=src=>{photoModalImg.src=src;photoModal.classList.remove('hidden');};
 photoModalClose.onclick=()=>photoModal.classList.add('hidden');
 photoModal.onclick=e=>{if(e.target===photoModal)photoModal.classList.add('hidden');};
 saleFormToggle.onclick=()=>{const open=saleForm.classList.toggle('hidden')===false;saleFormToggle.setAttribute('aria-expanded',open);saleFormToggle.textContent=open?'閉じる':'＋ 売却を記録（レシート写真つき）';if(open&&!saleDate.value)saleDate.value=new Date().toISOString().slice(0,10);};
+expenseFormToggle.onclick=()=>{const open=expenseForm.classList.toggle('hidden')===false;expenseFormToggle.setAttribute('aria-expanded',open);expenseFormToggle.textContent=open?'閉じる':'＋ 購入・出費を記録（売上とは別）';if(open&&!expenseDate.value)expenseDate.value=new Date().toISOString().slice(0,10);};
 function fileToDataUrl(file){return new Promise((res,rej)=>{const img=new Image();const url=URL.createObjectURL(file);img.onload=()=>{const scale=Math.min(1,900/Math.max(img.width,img.height));const c=document.createElement('canvas');c.width=Math.round(img.width*scale);c.height=Math.round(img.height*scale);c.getContext('2d').drawImage(img,0,0,c.width,c.height);URL.revokeObjectURL(url);res(c.toDataURL('image/jpeg',0.72));};img.onerror=rej;img.src=url;});}
 let salePhotoTargetId=null,editingSaleId=null,saleSaving=false;
 window.addSalePhoto=id=>{salePhotoTargetId=id;salePhotoQuick.value='';salePhotoQuick.click();};
@@ -656,6 +684,14 @@ saleForm.onsubmit=async e=>{e.preventDefault();
  if(it)await sb.from('items').update({quantity:Math.max(0,it.quantity-sq),updated_by:user.email}).eq('id',it.id);
  await log('売却',row.item_name+' ×'+sq+'（在庫 '+it.quantity+'→'+Math.max(0,it.quantity-sq)+'） '+' '+row.amount+'円 '+row.channel+(receipt?' レシート写真あり':''));
  saleMsg.textContent='記録しました。';saleItem.value=saleAmount.value=salePhoto.value='';saleQty.value=1;await load();};
+expenseForm.onsubmit=async e=>{e.preventDefault();
+ let receipt=null;if(expensePhoto.files[0]){expenseMsg.textContent='写真を処理中…';receipt=await fileToDataUrl(expensePhoto.files[0]);}
+ const amt=Math.abs(+expenseAmount.value||0);if(!amt){expenseMsg.textContent='金額を入れてください。';return;}
+ const row={item_id:null,item_name:'【出費】'+expenseItem.value.trim(),quantity:1,amount:-amt,channel:expenseChannel.value.trim()||'購入先未記録',sold_at:expenseDate.value||new Date().toISOString().slice(0,10),notes:'[出費] 購入・出費（売上とは別）',receipt_url:receipt,updated_by:user.email};
+ const {error}=await sb.from('sales').insert(row);
+ if(error){expenseMsg.textContent='記録できませんでした: '+error.message;return;}
+ await log('出費',expenseItem.value.trim()+' '+amt+'円 '+row.channel+(receipt?' レシート写真あり':''));
+ expenseMsg.textContent='記録しました。';expenseItem.value=expenseAmount.value=expensePhoto.value='';await load();document.getElementById('expensePanel').open=true;};
 function renderStores(){
  areaChips.innerHTML=['',...AREAS].map(a=>`<button class="ghost chip ${selectedArea===a?'on':''}" data-area="${a}">${a||'すべて'}</button>`).join('');
  areaChips.querySelectorAll('[data-area]').forEach(b=>b.onclick=()=>{selectedArea=b.dataset.area;if(selectedArea&&selectedArea!=='その他')stArea.value=selectedArea;renderStores();});

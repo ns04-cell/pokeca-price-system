@@ -59,3 +59,8 @@ create table if not exists public.requests(
 alter table public.requests enable row level security;
 drop policy if exists family_all on public.requests;
 create policy family_all on public.requests for all to authenticated using(true) with check(true);
+
+-- 2026-12-16追加：購入・出費は売上と別表示
+-- 出費は sales に item_name='【出費】…'、amount=マイナス金額、notes='[出費]…' で記録し、
+-- フロント側で売上集計（分類別・売却先別・月別・シングル内訳）から除外して
+-- 「購入・出費合計」として別列表示する。既存の仮登録（福袋-15,000円）もこの形で出費へ移行表示される。
