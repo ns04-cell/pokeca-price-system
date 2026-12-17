@@ -336,6 +336,7 @@ async function load(){resultCount&&(resultCount.textContent='読み込み中…'
  maybeApplyTsutayaAppraisals();
  maybeApplyTransportExpense();
  maybeApplyHachiojiSale();
+ maybeApplyHachiojiFix();
 }
 function shopRange(it){
  const ps=storePrices.filter(p=>p.item_id===it.id&&p.buy_price!=null).map(p=>p.buy_price);
@@ -1098,6 +1099,143 @@ async function maybeApplyHachiojiSale(){
  }catch(err){
   setApplyStatus('八王子売却の反映に失敗しました。\n'+(err&&err.message?err.message:String(err))+'\n同じURLをもう一度開くと、不足分だけ再試行します。',false);
  }
+}
+
+// 2026-12-17 フルコンプ八王子 売却後の補正用URL。
+// ログイン済みで ?apply=hachioji-fix-20261217 を開くと:
+//  1) メガリザードンXex MA 223/193（在庫未登録だった1枚）を在庫に追加し、
+//     売却分として差し引いて整合を取る（追加+1・売却-1で在庫総数は不変が正）。
+//     売却記録へ item_id を紐付ける。マーカーで二重追加・二重差し引きを防止。
+//  2) レシート写真の登録UIを表示する。写真は公開コードに埋め込まず、
+//     ログイン済みブラウザでファイル選択→800px縮小→DB(receipt_url/photo_url)へ保存する。
+const HACHIOJI_FIX_PARAM='hachioji-fix-20261217';
+const HACHIOJI_FIX_MARKER='[在庫補正20261217-メガリザードンXexMA]';
+let hachiojiFixStarted=false;
+async function maybeApplyHachiojiFix(){
+ if(hachiojiFixStarted)return;
+ if(new URLSearchParams(location.search).get('apply')!==HACHIOJI_FIX_PARAM)return;
+ if(!user)return;
+ hachiojiFixStarted=true;
+ try{
+  setApplyStatus('八王子売却の補正（在庫追加・レシート写真登録）を準備しています…');
+  const [{data:allItems,error:itemErr},{data:batch,error:saleErr},{data:logs,error:logErr}]=await Promise.all([
+   sb.from('items').select('*'),
+   sb.from('sales').select('*').eq('channel','フルコンプ八王子本店').eq('sold_at','2026-12-17'),
+   sb.from('activity').select('id').ilike('detail','%'+HACHIOJI_FIX_MARKER+'%').limit(1)
+  ]);
+  if(itemErr)throw itemErr;if(saleErr)throw saleErr;if(logErr)throw logErr;
+  const marked=(batch||[]).filter(x=>String(x.notes||'').includes(HACHIOJI_MARKER));
+  if(marked.length!==15)throw new Error('八王子売却15点が見つかりません（'+marked.length+'件）。先に売却反映URLを開いてください。');
+  const saleRow=marked.find(x=>x.item_name==='メガリザードンXex MA'&&(+x.amount||0)===2000);
+  if(!saleRow)throw new Error('メガリザードンXex MAの売却記録が見つかりません。');
+  const numPart=c=>{const m=String(c||'').match(/(\d+)\/(\d+)\s*$/);return m?(+m[1])+'/'+(+m[2]):'';};
+  let item=(allItems||[]).find(it=>it.name==='メガリザードンXex'&&numPart(it.code)==='223/193')
+        ||(allItems||[]).find(it=>it.name==='メガリザードンXex'&&String(it.grade||'')==='MA');
+  let action='';
+  if((logs||[]).length){
+   action='在庫補正は反映済みでした（二重追加・二重差し引きなし）。';
+  }else{
+   if(!item){
+    const {data:ins,error}=await sb.from('items').insert({
+     name:'メガリザードンXex',category:'カード',quantity:0,code:'M2a 223/193',grade:'MA',condition:'A',
+     notes:'在庫未登録のため売却時に追加（在庫にあった→2026-12-17フルコンプ八王子で売却2,000円） '+HACHIOJI_FIX_MARKER,
+     updated_by:user.email,updated_at:new Date().toISOString()
+    }).select().single();
+    if(error)throw error;
+    item=ins;
+    action='メガリザードンXex MA 223/193を在庫に追加（+1）し、売却分を差し引き（-1）ました。在庫総数は変わりません。';
+   }else if((+item.quantity||0)>=1){
+    const {error}=await sb.from('items').update({quantity:(+item.quantity)-1,updated_by:user.email,updated_at:new Date().toISOString()}).eq('id',item.id);
+    if(error)throw error;
+    item.quantity=(+item.quantity)-1;
+    action='メガリザードンXex MAは在庫にあったため、売却分1枚を差し引きました。';
+   }else{
+    action='メガリザードンXex MAの在庫行は既にあり数量0でした（追加・差し引きなし）。';
+   }
+   if(item&&!saleRow.item_id){
+    const {error}=await sb.from('sales').update({item_id:item.id,updated_by:user.email}).eq('id',saleRow.id);
+    if(error)throw error;
+   }
+   const {error:actErr}=await sb.from('activity').insert({actor:user.email,action:'在庫補正',detail:'メガリザードンXex MA 223/193 在庫追加・売却差し引き '+HACHIOJI_FIX_MARKER});
+   if(actErr)throw actErr;
+  }
+  const [{data:itemsAfter,error:iaErr},{data:salesAfter,error:saErr}]=await Promise.all([
+   sb.from('items').select('quantity'),
+   sb.from('sales').select('amount,item_name,notes,receipt_url')
+  ]);
+  if(iaErr)throw iaErr;if(saErr)throw saErr;
+  const stock=(itemsAfter||[]).reduce((a,x)=>a+(+x.quantity||0),0);
+  const saleRows=(salesAfter||[]).filter(x=>!isExpense(x));
+  const salesTotal=saleRows.reduce((a,x)=>a+(+x.amount||0),0);
+  const withReceipt=marked.filter(x=>x.receipt_url).length;
+  await load();switchTab('sales');
+  setApplyStatus('補正完了：'+action+'\n売上合計 '+yen(salesTotal)+'（'+saleRows.length+'件）／在庫 '+stock.toLocaleString()+'点\n八王子売却15点のうちレシート写真登録済み: '+withReceipt+'件\n下の欄からレシート写真を選ぶと、家族共有DBへ登録します（公開コードには埋め込みません）。',true);
+  showReceiptUpload(marked);
+ }catch(err){
+  setApplyStatus('八王子売却の補正に失敗しました。\n'+(err&&err.message?err.message:String(err))+'\n同じURLをもう一度開くと再試行します。',false);
+ }
+}
+function showReceiptUpload(marked){
+ const box=applyStatusBox();
+ let wrap=document.getElementById('receiptUpload');
+ if(wrap)wrap.remove();
+ wrap=document.createElement('div');wrap.id='receiptUpload';
+ wrap.style.cssText='margin:12px;padding:14px;border:2px solid #94a3b8;border-radius:12px;background:#fff;color:#0f172a;font-size:15px;line-height:1.7';
+ wrap.innerHTML='<b>レシート写真の登録（フルコンプ八王子 2026-12-17）</b><br>'
+  +'売却レシート1枚と査定レシート4枚を選んでください。800px幅へ縮小して家族共有DBへ保存します。<br>'
+  +'<label>売却レシート（15点・63,600円）<br><input type="file" id="receiptSaleFile" accept="image/*"></label><br>'
+  +'<label>査定レシート（37点・301,900円・複数選択可）<br><input type="file" id="receiptAppraisalFiles" accept="image/*" multiple></label><br>'
+  +'<button id="receiptUploadBtn" style="margin-top:8px;padding:10px 18px;font-size:16px">写真を登録する</button>'
+  +'<div id="receiptUploadMsg"></div>';
+ box.after(wrap);
+ const shrink=file=>new Promise((resolve,reject)=>{
+  const img=new Image();const url=URL.createObjectURL(file);
+  img.onload=()=>{try{
+   const w=Math.min(800,img.naturalWidth);const h=Math.round(img.naturalHeight*w/img.naturalWidth);
+   const cv=document.createElement('canvas');cv.width=w;cv.height=h;
+   cv.getContext('2d').drawImage(img,0,0,w,h);
+   URL.revokeObjectURL(url);resolve(cv.toDataURL('image/jpeg',0.82));
+  }catch(e){reject(e);}};
+  img.onerror=reject;img.src=url;
+ });
+ document.getElementById('receiptUploadBtn').onclick=async()=>{
+  const msg=document.getElementById('receiptUploadMsg');
+  try{
+   msg.textContent='登録しています…';
+   const saleFile=document.getElementById('receiptSaleFile').files[0];
+   const appraisalFiles=[...document.getElementById('receiptAppraisalFiles').files];
+   if(!saleFile&&!appraisalFiles.length)throw new Error('写真が選ばれていません。');
+   let done=[];
+   if(saleFile){
+    const dataUrl=await shrink(saleFile);
+    // 売却レシートは15点共通のため代表1行へ添付（全行へ複製しない）
+    const target=marked[0];
+    const {error}=await sb.from('sales').update({receipt_url:dataUrl,updated_by:user.email}).eq('id',target.id);
+    if(error)throw error;
+    done.push('売却レシート1枚を売却記録へ登録');
+   }
+   if(appraisalFiles.length){
+    const {data:prices,error:pErr}=await sb.from('store_prices').select('*')
+     .eq('store_name','フルコンプ八王子本店').eq('checked_at','2026-12-17').order('source');
+    if(pErr)throw pErr;
+    const rows=(prices||[]).filter(p=>/査定20261217-八王子#\d+/.test(String(p.source||'')));
+    if(!rows.length)throw new Error('八王子査定の記録が見つかりません。');
+    for(let i=0;i<appraisalFiles.length;i++){
+     const dataUrl=await shrink(appraisalFiles[i]);
+     const row=rows[Math.min(i,rows.length-1)];
+     const {error}=await sb.from('store_prices').update({photo_url:dataUrl,updated_by:user.email}).eq('id',row.id);
+     if(error)throw error;
+    }
+    done.push('査定レシート'+appraisalFiles.length+'枚を査定記録へ登録');
+   }
+   const {error:actErr}=await sb.from('activity').insert({actor:user.email,action:'レシート写真登録',detail:'フルコンプ八王子 2026-12-17 '+done.join('／')});
+   if(actErr)throw actErr;
+   msg.textContent='登録完了：'+done.join('／');
+   await load();switchTab('sales');
+  }catch(err){
+   msg.textContent='登録に失敗しました：'+(err&&err.message?err.message:String(err));
+  }
+ };
 }
 
 init();
