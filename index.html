@@ -338,6 +338,7 @@ async function load(){resultCount&&(resultCount.textContent='読み込み中…'
  maybeApplyHachiojiSale();
  maybeApplyHachiojiFix();
  maybeApplyCkShibuyaSale();
+ maybeApplyCkReceipt();
 }
 function shopRange(it){
  const ps=storePrices.filter(p=>p.item_id===it.id&&p.buy_price!=null).map(p=>p.buy_price);
@@ -1369,6 +1370,92 @@ async function maybeApplyCkShibuyaSale(){
  }catch(err){
   setApplyStatus('カードキングダム渋谷売却の反映に失敗しました。\n'+(err&&err.message?err.message:String(err))+'\n同じURLをもう一度開くと、不足分だけ再試行します。',false);
  }
+}
+
+// 2026-12-17 カードキングダム渋谷 売却レシート写真の後日登録用URL。
+// ログイン済みで ?apply=ck-receipt-20261217 を開くと登録UIを表示する。
+// 写真は公開コードに埋め込まず、ログイン済みブラウザでファイル選択→800px縮小→DBへ保存する。
+const CK_RECEIPT_PARAM='ck-receipt-20261217';
+let ckReceiptStarted=false;
+async function maybeApplyCkReceipt(){
+ if(ckReceiptStarted)return;
+ if(new URLSearchParams(location.search).get('apply')!==CK_RECEIPT_PARAM)return;
+ if(!user)return;
+ ckReceiptStarted=true;
+ try{
+  setApplyStatus('カードキングダム渋谷 レシート写真登録を準備しています…');
+  const {data:batch,error}=await sb.from('sales').select('*').eq('channel','カードキングダム渋谷').eq('sold_at','2026-12-17');
+  if(error)throw error;
+  const marked=(batch||[]).filter(x=>String(x.notes||'').includes(CK_MARKER));
+  const total=marked.reduce((a,x)=>a+(+x.amount||0),0);
+  if(marked.length!==9||total!==144800)throw new Error('カードキングダム渋谷売却9枚・144,800円が見つかりません（'+marked.length+'件・'+yen(total)+'）。');
+  const withReceipt=marked.filter(x=>x.receipt_url).length;
+  await load();switchTab('sales');
+  setApplyStatus('カードキングダム渋谷 売却9枚・144,800円を確認しました。\nレシート写真登録済み: '+withReceipt+'件\n下の欄からレシート写真を選ぶと、家族共有DBへ登録します（公開コードには埋め込みません）。',true);
+  showCkReceiptUpload(marked);
+ }catch(err){
+  setApplyStatus('レシート写真登録の準備に失敗しました。\n'+(err&&err.message?err.message:String(err))+'\n同じURLをもう一度開くと再試行します。',false);
+ }
+}
+function showCkReceiptUpload(marked){
+ const box=applyStatusBox();box.style.display='none';
+ let wrap=document.getElementById('ckReceiptUpload');
+ if(wrap)wrap.remove();
+ wrap=document.createElement('div');wrap.id='ckReceiptUpload';
+ wrap.setAttribute('role','dialog');wrap.setAttribute('aria-modal','true');
+ wrap.setAttribute('aria-label','レシート写真の登録');
+ wrap.style.cssText='position:fixed;inset:0;z-index:100;overflow-y:auto;-webkit-overflow-scrolling:touch;background:#f4f6f8;color:#0f172a;font-size:16px;line-height:1.7;padding:16px;padding-bottom:calc(32px + env(safe-area-inset-bottom))';
+ wrap.innerHTML='<div style="max-width:640px;margin:0 auto;background:#fff;border:2px solid #94a3b8;border-radius:16px;padding:18px">'
+  +'<button type="button" id="ckReceiptClose" aria-label="登録せずに閉じる" style="float:right;min-height:44px;padding:8px 14px;margin:0 0 8px 12px;border:2px solid #64748b;border-radius:999px;background:#fff;color:#111827;font-weight:800;font-size:15px">閉じる</button>'
+  +'<b style="font-size:19px">レシート写真の登録（カードキングダム渋谷 2026-12-17）</b><br>'
+  +'売却レシート1枚（9点・144,800円）を選んでください。切り抜かず全体を800px幅へ縮小して家族共有DBへ保存します。<br>'
+  +'<label style="display:block;margin-top:16px;font-weight:800">売却レシート（9点・144,800円）'
+  +'<input type="file" id="ckReceiptFile" accept="image/*" style="display:block;width:100%;min-height:52px;margin-top:8px;padding:12px;border:2px solid #64748b;border-radius:12px;background:#fff;font-size:16px"></label>'
+  +'<button type="button" id="ckReceiptBtn" style="display:block;width:100%;min-height:56px;margin-top:20px;padding:14px 18px;font-size:18px;font-weight:800;border:2px solid #854d0e;border-radius:12px;background:#facc15;color:#111827">写真を登録する</button>'
+  +'<div id="ckReceiptMsg" aria-live="polite" style="margin-top:12px;font-weight:700"></div>'
+  +'</div>';
+ document.body.appendChild(wrap);
+ wrap.scrollTop=0;
+ document.getElementById('ckReceiptClose').onclick=()=>{wrap.remove();};
+ const shrink=file=>new Promise((resolve,reject)=>{
+  const img=new Image();const url=URL.createObjectURL(file);
+  img.onload=()=>{try{
+   const w=Math.min(800,img.naturalWidth);const h=Math.round(img.naturalHeight*w/img.naturalWidth);
+   const cv=document.createElement('canvas');cv.width=w;cv.height=h;
+   cv.getContext('2d').drawImage(img,0,0,w,h);
+   URL.revokeObjectURL(url);resolve(cv.toDataURL('image/jpeg',0.82));
+  }catch(e){reject(e);}};
+  img.onerror=reject;img.src=url;
+ });
+ document.getElementById('ckReceiptBtn').onclick=async()=>{
+  const msg=document.getElementById('ckReceiptMsg');
+  try{
+   msg.textContent='登録しています…';
+   const file=document.getElementById('ckReceiptFile').files[0];
+   if(!file)throw new Error('写真が選ばれていません。');
+   const dataUrl=await shrink(file);
+   // 売却レシートは9枚共通のため代表1行へ添付し、全9行の備考を登録済みに更新する
+   for(let i=0;i<marked.length;i++){
+    const row=marked[i];
+    const notes=String(row.notes||'').replace('レシート写真未受領・後日登録','レシート写真登録済み');
+    const patch={notes:notes.includes('レシート写真登録済み')?notes:notes+'／レシート写真登録済み',updated_by:user.email};
+    if(i===0)patch.receipt_url=dataUrl;
+    const {error}=await sb.from('sales').update(patch).eq('id',row.id);
+    if(error)throw error;
+   }
+   const {error:actErr}=await sb.from('activity').insert({actor:user.email,action:'レシート写真登録',detail:'カードキングダム渋谷 2026-12-17 売却レシート1枚（9点・144,800円） '+CK_MARKER});
+   if(actErr)throw actErr;
+   const {data:after,error:afterErr}=await sb.from('sales').select('amount,notes,receipt_url').eq('channel','カードキングダム渋谷').eq('sold_at','2026-12-17');
+   if(afterErr)throw afterErr;
+   const rows=(after||[]).filter(x=>String(x.notes||'').includes(CK_MARKER));
+   const withReceipt=rows.filter(x=>x.receipt_url).length;
+   const noted=rows.filter(x=>String(x.notes||'').includes('レシート写真登録済み')).length;
+   msg.textContent='登録完了：売却レシート1枚を売却記録へ登録（写真添付'+withReceipt+'件／備考登録済み'+noted+'件）。右上の「閉じる」で売却記録に戻れます。';
+   await load();switchTab('sales');
+  }catch(err){
+   msg.textContent='登録に失敗しました：'+(err&&err.message?err.message:String(err));
+  }
+ };
 }
 
 init();
