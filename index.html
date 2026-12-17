@@ -762,13 +762,17 @@ function applyStatusBox(){
  let box=document.getElementById('applyStatus');
  if(!box){
   box=document.createElement('div');box.id='applyStatus';box.setAttribute('role','status');
-  box.style.cssText='position:fixed;left:12px;right:12px;bottom:88px;z-index:90;background:#fff7ed;border:3px solid #9a3412;border-radius:16px;padding:16px;font-size:17px;line-height:1.5;box-shadow:0 8px 30px #0004;white-space:pre-wrap';
+  box.style.cssText='position:fixed;left:12px;right:12px;bottom:calc(88px + env(safe-area-inset-bottom));z-index:90;max-height:42vh;overflow-y:auto;-webkit-overflow-scrolling:touch;background:#fff7ed;border:3px solid #9a3412;border-radius:16px;padding:16px;font-size:17px;line-height:1.5;box-shadow:0 8px 30px #0004';
+  box.innerHTML='<button type="button" id="applyStatusClose" aria-label="このお知らせを閉じる" style="float:right;min-height:44px;padding:8px 14px;margin:0 0 8px 12px;border:2px solid #64748b;border-radius:999px;background:#fff;color:#111827;font-weight:800;font-size:15px">閉じる</button>'
+   +'<div id="applyStatusText" style="white-space:pre-wrap"></div>';
   document.body.appendChild(box);
+  document.getElementById('applyStatusClose').onclick=()=>{box.style.display='none';};
  }
  return box;
 }
 function setApplyStatus(text,ok){
- const box=applyStatusBox();box.textContent=text;
+ const box=applyStatusBox();box.style.display='block';
+ document.getElementById('applyStatusText').textContent=text;
  if(ok===true){box.style.background='#f0fdf4';box.style.borderColor='#166534';}
  if(ok===false){box.style.background='#fef2f2';box.style.borderColor='#b91c1c';}
 }
@@ -1176,18 +1180,29 @@ async function maybeApplyHachiojiFix(){
  }
 }
 function showReceiptUpload(marked){
- const box=applyStatusBox();
+ // 補正完了パネル（画面下部固定）に隠れないよう、登録UIは全画面の
+ // スクロール可能なシートとして最前面（z-index:100）に表示する。
+ const box=applyStatusBox();box.style.display='none';
  let wrap=document.getElementById('receiptUpload');
  if(wrap)wrap.remove();
  wrap=document.createElement('div');wrap.id='receiptUpload';
- wrap.style.cssText='margin:12px;padding:14px;border:2px solid #94a3b8;border-radius:12px;background:#fff;color:#0f172a;font-size:15px;line-height:1.7';
- wrap.innerHTML='<b>レシート写真の登録（フルコンプ八王子 2026-12-17）</b><br>'
+ wrap.setAttribute('role','dialog');wrap.setAttribute('aria-modal','true');
+ wrap.setAttribute('aria-label','レシート写真の登録');
+ wrap.style.cssText='position:fixed;inset:0;z-index:100;overflow-y:auto;-webkit-overflow-scrolling:touch;background:#f4f6f8;color:#0f172a;font-size:16px;line-height:1.7;padding:16px;padding-bottom:calc(32px + env(safe-area-inset-bottom))';
+ wrap.innerHTML='<div style="max-width:640px;margin:0 auto;background:#fff;border:2px solid #94a3b8;border-radius:16px;padding:18px">'
+  +'<button type="button" id="receiptUploadClose" aria-label="登録せずに閉じる" style="float:right;min-height:44px;padding:8px 14px;margin:0 0 8px 12px;border:2px solid #64748b;border-radius:999px;background:#fff;color:#111827;font-weight:800;font-size:15px">閉じる</button>'
+  +'<b style="font-size:19px">レシート写真の登録（フルコンプ八王子 2026-12-17）</b><br>'
   +'売却レシート1枚と査定レシート4枚を選んでください。800px幅へ縮小して家族共有DBへ保存します。<br>'
-  +'<label>売却レシート（15点・63,600円）<br><input type="file" id="receiptSaleFile" accept="image/*"></label><br>'
-  +'<label>査定レシート（37点・301,900円・複数選択可）<br><input type="file" id="receiptAppraisalFiles" accept="image/*" multiple></label><br>'
-  +'<button id="receiptUploadBtn" style="margin-top:8px;padding:10px 18px;font-size:16px">写真を登録する</button>'
-  +'<div id="receiptUploadMsg"></div>';
- box.after(wrap);
+  +'<label style="display:block;margin-top:16px;font-weight:800">売却レシート（15点・63,600円）'
+  +'<input type="file" id="receiptSaleFile" accept="image/*" style="display:block;width:100%;min-height:52px;margin-top:8px;padding:12px;border:2px solid #64748b;border-radius:12px;background:#fff;font-size:16px"></label>'
+  +'<label style="display:block;margin-top:16px;font-weight:800">査定レシート（37点・301,900円・複数選択可）'
+  +'<input type="file" id="receiptAppraisalFiles" accept="image/*" multiple style="display:block;width:100%;min-height:52px;margin-top:8px;padding:12px;border:2px solid #64748b;border-radius:12px;background:#fff;font-size:16px"></label>'
+  +'<button type="button" id="receiptUploadBtn" style="display:block;width:100%;min-height:56px;margin-top:20px;padding:14px 18px;font-size:18px;font-weight:800;border:2px solid #854d0e;border-radius:12px;background:#facc15;color:#111827">写真を登録する</button>'
+  +'<div id="receiptUploadMsg" aria-live="polite" style="margin-top:12px;font-weight:700"></div>'
+  +'</div>';
+ document.body.appendChild(wrap);
+ wrap.scrollTop=0;
+ document.getElementById('receiptUploadClose').onclick=()=>{wrap.remove();};
  const shrink=file=>new Promise((resolve,reject)=>{
   const img=new Image();const url=URL.createObjectURL(file);
   img.onload=()=>{try{
@@ -1230,7 +1245,7 @@ function showReceiptUpload(marked){
    }
    const {error:actErr}=await sb.from('activity').insert({actor:user.email,action:'レシート写真登録',detail:'フルコンプ八王子 2026-12-17 '+done.join('／')});
    if(actErr)throw actErr;
-   msg.textContent='登録完了：'+done.join('／');
+   msg.textContent='登録完了：'+done.join('／')+'。右上の「閉じる」で売却記録に戻れます。';
    await load();switchTab('sales');
   }catch(err){
    msg.textContent='登録に失敗しました：'+(err&&err.message?err.message:String(err));
