@@ -342,6 +342,7 @@ async function load(){resultCount&&(resultCount.textContent='読み込み中…'
  maybeApplyHvSale();
  maybeApplyHvReceipt();
  maybeApplyYodobashiExpense();
+ maybeApplyKichijojiBoxSale();
 }
 function shopRange(it){
  const ps=storePrices.filter(p=>p.item_id===it.id&&p.buy_price!=null).map(p=>p.buy_price);
@@ -1711,6 +1712,85 @@ const ep=document.getElementById('expensePanel');if(ep)ep.open=true;
 setApplyStatus('登録完了：ヨドバシ購入4点・22,800円を出費に入れました\nニンジャスピナー 5,400円／ムニキスゼロ 5,400円／ストームエメラルダ 6,000円／レシート表記カクチョウハトウ（JAN 4521329462431） 6,000円\n出費合計 '+yen(expTotal)+'／売上合計 '+yen(saleTotal)+'／売上−出費 '+yen(saleTotal-expTotal)+'\nレシート写真はサイト未添付です。在庫（BOX数）は増やしていません。',true);
 }catch(err){
 setApplyStatus('ヨドバシ購入の出費登録に失敗しました。\n'+(err&&err.message?err.message:String(err))+'\n同じURLをもう一度開くと、不足分だけ再試行します。',false);
+}
+}
+
+
+// 2026-12-18 吉祥寺 BOX4点・25,200円の売却反映用URL。
+// ログイン済みで ?apply=kichijoji-box-sale-20261218 を開くと1回だけ実行する。
+// 同日ヨドバシで買った4BOXをそのまま買取に出した売却のため、
+// 出費側が在庫を増やしていないのと対で、在庫差し引きは行わず item_id=null で記録する。
+// 店舗名は買取表写真に記載がないため断定せず、店舗登録もしない。
+// 再実行しても不足分だけ投入し二重記録しない。
+const KBOX_APPLY_PARAM='kichijoji-box-sale-20261218';
+const KBOX_MARKER='[吉祥寺BOX売却20261218]';
+const KBOX_CHANNEL='吉祥寺（店舗名は写真に記載なし）';
+const KBOX_ROWS=[[1, "拡張パック「ニンジャスピナー」 1BOX", "4521329432304", 5400, 6700], [2, "拡張パック「ハドウ」 1BOX", "4521329462431", 6000, 6000], [3, "拡張パック「ムニキスゼロ」 1BOX", "4521329432267", 5400, 6500], [4, "拡張パック「ストームエメラルダ」 1BOX", "4521329462226", 6000, 6000]];
+let kboxApplyStarted=false;
+async function maybeApplyKichijojiBoxSale(){
+if(kboxApplyStarted)return;
+if(new URLSearchParams(location.search).get('apply')!==KBOX_APPLY_PARAM)return;
+if(!user)return;
+kboxApplyStarted=true;
+try{
+setApplyStatus('吉祥寺 BOX4点・25,200円の売却を反映しています…');
+if(KBOX_ROWS.length!==4||KBOX_ROWS.reduce((a,x)=>a+x[4],0)!==25200)throw new Error('売却データの件数・合計が合いません。');
+const {data:existing,error:selErr}=await sb.from('sales').select('*').eq('channel',KBOX_CHANNEL).eq('sold_at','2026-12-18').ilike('notes','%吉祥寺BOX売却20261218%');
+if(selErr)throw selErr;
+const have=new Set((existing||[]).map(x=>{const m=String(x.notes||'').match(/吉祥寺BOX売却20261218-#(\d+)/);return m?+m[1]:null;}).filter(Boolean));
+const diff=x=>{const d=x[4]-x[3];return (d>0?'+':d<0?'':'±')+(d!==0?d.toLocaleString():'0')+'円';};
+const rows=KBOX_ROWS.filter(x=>!have.has(x[0])).map(x=>({
+item_id:null,item_name:x[1],quantity:1,amount:x[4],
+channel:KBOX_CHANNEL,sold_at:'2026-12-18',receipt_url:null,
+notes:KBOX_MARKER+'-#'+x[0]+' JAN:'+x[2]+' 購入'+x[3].toLocaleString()+'円（ヨドバシ 2026-12-18）→買取'+x[4].toLocaleString()+'円 差益'+diff(x)+'／店舗名は買取表写真に記載なし（Japan TCG Center吉祥寺駅北口店と推定・未確認）／レシート写真（買取表）はサイト未添付',updated_by:user.email
+}));
+let changed=false;
+if(rows.length){
+const {error}=await sb.from('sales').insert(rows);
+if(error)throw error;
+changed=true;
+}
+// ヨドバシ出費4点目は買取表で「ハドウ」と判明。DB反映済みの出費行があれば補記する。
+let expensePatched=false;
+try{
+const {data:exp4,error:expErr}=await sb.from('sales').select('*').eq('sold_at','2026-12-18').ilike('notes','%ヨドバシ購入20261218-#4%');
+if(expErr)throw expErr;
+for(const row of (exp4||[])){
+if(String(row.notes||'').includes('ハドウ'))continue;
+const patch={item_name:'拡張パック「ハドウ」 1BOX（ヨドバシレシート表記：カクチョウハトウ）',notes:String(row.notes||'')+'／商品名は2026-12-18の買取表で「ハドウ」と判明',updated_by:user.email};
+const {error:upErr}=await sb.from('sales').update(patch).eq('id',row.id);
+if(upErr)throw upErr;
+expensePatched=true;
+}
+}catch(e){/* 出費行の補記は任意処理のため、失敗しても売却反映は継続する */}
+const {data:after,error:afterErr}=await sb.from('sales').select('*').eq('channel',KBOX_CHANNEL).eq('sold_at','2026-12-18').ilike('notes','%吉祥寺BOX売却20261218%');
+if(afterErr)throw afterErr;
+const marked=(after||[]).filter(x=>/吉祥寺BOX売却20261218-#\d+/.test(String(x.notes||'')));
+const total=marked.reduce((a,x)=>a+(+x.amount||0),0);
+if(marked.length!==4||total!==25200)throw new Error('反映後の確認で売却の件数・合計が合いません: '+marked.length+'件・'+yen(total));
+if(changed){
+const {data:logs,error:logErr}=await sb.from('activity').select('id').eq('action','売却記録').ilike('detail','%吉祥寺BOX売却20261218%').limit(1);
+if(logErr)throw logErr;
+if(!(logs||[]).length){
+const {error}=await sb.from('activity').insert({actor:user.email,action:'売却記録',detail:'吉祥寺（店舗名は写真に記載なし） BOX4点 25,200円 '+KBOX_MARKER+'／同日ヨドバシ購入22,800円のBOXをそのまま買取（差益+2,400円）・在庫差し引きなし'});
+if(error)throw error;
+}
+}
+const [{data:allSales,error:allErr},{data:itemsAfter,error:itemsErr}]=await Promise.all([
+sb.from('sales').select('amount,item_name,notes'),
+sb.from('items').select('quantity')
+]);
+if(allErr)throw allErr;if(itemsErr)throw itemsErr;
+const saleRows=(allSales||[]).filter(x=>!isExpense(x));
+const expRows=(allSales||[]).filter(isExpense);
+const salesTotal=saleRows.reduce((a,x)=>a+(+x.amount||0),0);
+const expTotal=expRows.reduce((a,x)=>a+expenseAmt(x),0);
+const stock=(itemsAfter||[]).reduce((a,x)=>a+(+x.quantity||0),0);
+history.replaceState(null,'',location.pathname+location.hash);
+await load();switchTab('sales');
+setApplyStatus('反映完了：吉祥寺 BOX4点・25,200円を売却に反映しました\nニンジャスピナー 6,700円／ハドウ 6,000円／ムニキスゼロ 6,500円／ストームエメラルダ 6,000円\n同日ヨドバシ購入22,800円との差益は+2,400円です。\n売上合計 '+yen(salesTotal)+'（'+saleRows.length+'件）／出費合計 '+yen(expTotal)+'／売上−出費 '+yen(salesTotal-expTotal)+'／在庫 '+stock.toLocaleString()+'点（この売却では在庫を変えていません）\n店舗名は買取表写真に記載がないため「吉祥寺（店舗名は写真に記載なし）」で記録しました。'+(expensePatched?'\nヨドバシ出費の4点目に「ハドウ」の商品名を補記しました。':''),true);
+}catch(err){
+setApplyStatus('吉祥寺BOX売却の反映に失敗しました。\n'+(err&&err.message?err.message:String(err))+'\n同じURLをもう一度開くと、不足分だけ再試行します。',false);
 }
 }
 
