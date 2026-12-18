@@ -40,7 +40,7 @@ header{display:flex;align-items:flex-start;justify-content:space-between;gap:var
 #hamburger{font-size:24px;line-height:1;padding:var(--s3);min-width:52px;min-height:52px}
 main{padding-bottom:calc(96px + env(safe-area-inset-bottom))}
 .tabpage{display:none}.tabpage.active{display:block}
-#bottomNav{position:fixed;left:0;right:0;bottom:0;z-index:50;display:grid;grid-template-columns:repeat(4,1fr);background:#ffffff;border-top:2px solid #94a3b8;padding:var(--s2) var(--s1) calc(var(--s2) + env(safe-area-inset-bottom));gap:var(--s1)}
+#bottomNav{position:fixed;left:0;right:0;bottom:0;z-index:50;display:grid;grid-template-columns:repeat(3,1fr);background:#ffffff;border-top:2px solid #94a3b8;padding:var(--s2) var(--s1) calc(var(--s2) + env(safe-area-inset-bottom));gap:var(--s1)}
 #bottomNav button{background:transparent;color:#1f2937;border:0;border-radius:12px;padding:var(--s2) var(--s1);font-size:14px;font-weight:800;min-height:58px}
 #bottomNav button span{display:block;font-size:21px;line-height:1.1}
 #bottomNav button.active{background:#111827;color:#fff}
@@ -237,7 +237,6 @@ p{margin:var(--s2) 0}.note{margin:var(--s3) 0}.tabpage>*:first-child{margin-top:
 <nav id="bottomNav" aria-label="メインナビゲーション">
 <button data-tab="inventory" class="active"><span>▦</span>在庫</button>
 <button data-tab="price"><span>¥</span>価格</button>
-<button data-tab="shops"><span>⌂</span>ショップ</button>
 <button data-tab="sales"><span>✓</span>売却</button>
 </nav>
 <div id="scrim" class="hidden"></div>
