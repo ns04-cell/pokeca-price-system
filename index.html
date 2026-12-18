@@ -341,6 +341,7 @@ async function load(){resultCount&&(resultCount.textContent='読み込み中…'
  maybeApplyCkReceipt();
  maybeApplyHvSale();
  maybeApplyHvReceipt();
+ maybeApplyYodobashiExpense();
 }
 function shopRange(it){
  const ps=storePrices.filter(p=>p.item_id===it.id&&p.buy_price!=null).map(p=>p.buy_price);
@@ -1662,6 +1663,55 @@ function showHvReceiptUpload(marked){
    msg.textContent='登録に失敗しました：'+(err&&err.message?err.message:String(err));
   }
  };
+}
+
+
+// 2026-12-18 ヨドバシ購入（拡張パック4BOX・22,800円）を出費へ登録するURL。
+// ログイン済みで?apply=yodobashi-expense-20261218 を開くと1回だけ実行する。
+// 出費は sales へ金額マイナス＋表記で4行入れる（売上とは別表示）。
+// 在庫（items）は増やさない（購入→在庫増の既存仕様が無いため出費記録のみ）。
+// 再実行しても不足分だけ投入し二重記録しない。
+const YODOBASHI_APPLY_PARAM='yodobashi-expense-20261218';
+const YODOBASHI_MARKER='[ヨドバシ購入20261218]';
+const YODOBASHI_ROWS=[[1, "拡張パック「ニンジャスピナー」 1BOX", "4521329432304", 5400], [2, "拡張パック「ムニキスゼロ」 1BOX", "4521329432267", 5400], [3, "拡張パック「ストームエメラルダ」 1BOX", "4521329462226", 6000], [4, "Pokemon 拡張パック（レシート表記：カクチョウハトウ） 1BOX", "4521329462431", 6000]];
+let yodobashiApplyStarted=false;
+async function maybeApplyYodobashiExpense(){
+if(yodobashiApplyStarted)return;
+if(new URLSearchParams(location.search).get('apply')!==YODOBASHI_APPLY_PARAM)return;
+if(!user)return;
+yodobashiApplyStarted=true;
+try{
+setApplyStatus('ヨドバシ購入4点・22,800円を出費に登録しています…');
+if(YODOBASHI_ROWS.length!==4||YODOBASHI_ROWS.reduce((a,x)=>a+x[3],0)!==22800)throw new Error('出費データの件数・合計が合いません。');
+const {data:existing,error:selErr}=await sb.from('sales').select('*').eq('sold_at','2026-12-18').ilike('notes','%ヨドバシ購入20261218%');
+if(selErr)throw selErr;
+const have=new Set((existing||[]).map(x=>{const m=String(x.notes||'').match(/ヨドバシ購入20261218-#(\d+)/);return m?+m[1]:null;}).filter(Boolean));
+const rows=YODOBASHI_ROWS.filter(x=>!have.has(x[0])).map(x=>({
+item_id:null,item_name:''+x[1],quantity:1,amount:-x[3],
+channel:'ヨドバシ',sold_at:'2026-12-18',receipt_url:null,
+notes:'[出費] ヨドバシ購入20261218-#'+x[0]+' JAN:'+x[2]+' '+x[3]+'円 レシートNo.2915-1501-020693（2026-12-18 17:02）',updated_by:user.email
+}));
+if(rows.length){
+const {error}=await sb.from('sales').insert(rows);
+if(error)throw error;
+await sb.from('activity').insert({actor:user.email,action:'出費記録',detail:'ヨドバシ購入4点22,800円（ニンジャスピナー5,400円・ムニキスゼロ5,400円・ストームエメラルダ6,000円・レシート表記カクチョウハトウ6,000円）'+YODOBASHI_MARKER});
+}
+const {data:after,error:afterErr}=await sb.from('sales').select('*').eq('sold_at','2026-12-18').ilike('notes','%ヨドバシ購入20261218%');
+if(afterErr)throw afterErr;
+const marked=(after||[]).filter(x=>/ヨドバシ購入20261218-#\d+/.test(String(x.notes||'')));
+const total=marked.reduce((a,x)=>a+Math.abs(+x.amount||0),0);
+if(marked.length!==4||total!==22800)throw new Error('登録後の確認で件数・合計が合いません: '+marked.length+'件・'+yen(total));
+const {data:allSales,error:allErr}=await sb.from('sales').select('amount,item_name,notes');
+if(allErr)throw allErr;
+const expTotal=(allSales||[]).filter(isExpense).reduce((a,x)=>a+expenseAmt(x),0);
+const saleTotal=(allSales||[]).filter(x=>!isExpense(x)).reduce((a,x)=>a+(+x.amount||0),0);
+history.replaceState(null,'',location.pathname+location.hash);
+await load();switchTab('sales');
+const ep=document.getElementById('expensePanel');if(ep)ep.open=true;
+setApplyStatus('登録完了：ヨドバシ購入4点・22,800円を出費に入れました\nニンジャスピナー 5,400円／ムニキスゼロ 5,400円／ストームエメラルダ 6,000円／レシート表記カクチョウハトウ（JAN 4521329462431） 6,000円\n出費合計 '+yen(expTotal)+'／売上合計 '+yen(saleTotal)+'／売上−出費 '+yen(saleTotal-expTotal)+'\nレシート写真はサイト未添付です。在庫（BOX数）は増やしていません。',true);
+}catch(err){
+setApplyStatus('ヨドバシ購入の出費登録に失敗しました。\n'+(err&&err.message?err.message:String(err))+'\n同じURLをもう一度開くと、不足分だけ再試行します。',false);
+}
 }
 
 init();
