@@ -346,6 +346,7 @@ async function load(){resultCount&&(resultCount.textContent='読み込み中…'
  maybeApplyHb2Sale();
  maybeApplyHbReceipt();
  maybeApplyHb2Receipt();
+ maybeApplyBtSale();
 }
 function shopRange(it){
  const ps=storePrices.filter(p=>p.item_id===it.id&&p.buy_price!=null).map(p=>p.buy_price);
@@ -2036,6 +2037,125 @@ function showHbReceiptUpload(marked){
    msg.textContent='登録に失敗しました：'+(err&&err.message?err.message:String(err));
   }
  };
+}
+
+// 2026-12-19 バトロコ吉祥寺駅前店 売却16点・118,100円の反映用URL（v2）。
+// ログイン済みで ?apply=batoloco-sale-20261219-v2 を開くと実行する。
+// 1回限りフラグは localStorage の 'bt-apply-20261219' を使い、ログイン済みのときだけ判定し、
+// 反映が成功したときにだけ立てる（未ログインで開いてもフラグは消費されない）。
+// 売却はカードごとの個別金額で sales へ16行、在庫は名前＋型番で照合して売却分だけ差し引く。
+// 処理本体はマーカーで不足分だけ投入する冪等実装で、再実行しても二重記録しない。
+// 伝票写真は公開コードに埋め込まない（写真は receipts_20261219_batoloco に保管済み）。
+const BT_APPLY_PARAM='batoloco-sale-20261219-v2';
+const BT_MARKER='[バトロコ吉祥寺売却20261219]';
+const BT_DONE_FLAG='bt-apply-20261219';
+const BT_SALES=[["ルチアのアピール SAR", "ルチアのアピール", "091/064", "全有", 14000], ["ミミッキュV CSR", "ミミッキュV", "233/184", "全有", 5500], ["ミミッキュV CSR", "ミミッキュV", "233/184", "全有", 5500], ["ラティアスex SAR", "ラティアスex", "087/064", "全有", 16000], ["ロケット団のファイヤーex SAR", "ロケット団のファイヤーex", "124/098", "全有", 13000], ["メガジガルデex SAR", "メガジガルデex", "113/080", "全有", 1700], ["Nの筋書き SAR", "Nの筋書き", "173/086", "全有", 4000], ["ヒビキの冒険 SAR", "ヒビキの冒険", "089/063", "全有", 4000], ["ナンジャモ SR", "ナンジャモ", "091/071", "全有", 3300], ["ナンジャモ SR", "ナンジャモ", "091/071", "全有", 3300], ["アセロラの予感 SR", "アセロラの予感", "255/184", "全有", 3700], ["シロナの覇気 SAR", "シロナの覇気", "239/172", "キズ有", 2300], ["マツバの確信 SAR", "マツバの確信", "097/071", "キズ有", 3800], ["フシギバナex SAR", "フシギバナex", "200/165", "キズ有", 8000], ["メガヤミラミ&バンギラスGX SR", "メガヤミラミ&バンギラスGX", "102/094", "キズ有", 20000], ["マーシャドー&カイリキーGX SR［SA］", "マーシャドー&カイリキーGX", "101/095", "キズ有", 10000]];
+let btApplyStarted=false;
+async function maybeApplyBtSale(){
+ if(btApplyStarted)return;
+ if(new URLSearchParams(location.search).get('apply')!==BT_APPLY_PARAM)return;
+ if(!user)return;
+ if(localStorage.getItem(BT_DONE_FLAG))return;
+ btApplyStarted=true;
+ const ok=await runBtSaleApply();
+ if(ok)localStorage.setItem(BT_DONE_FLAG,'1');
+}
+async function runBtSaleApply(){
+ try{
+  setApplyStatus('バトロコ吉祥寺 売却16点・118,100円を反映しています…');
+  if(BT_SALES.length!==16||BT_SALES.reduce((a,x)=>a+x[4],0)!==118100)throw new Error('売却データの件数・合計が合いません。');
+  const [{data:allItems,error:itemErr},{data:existingSales,error:saleErr}]=await Promise.all([
+   sb.from('items').select('*'),
+   sb.from('sales').select('*').eq('channel','バトロコ吉祥寺').eq('sold_at','2026-12-19')
+  ]);
+  if(itemErr)throw itemErr;if(saleErr)throw saleErr;
+  const numPart=c=>{const m=String(c||'').match(/(\d+)\/(\d+)\s*$/);return m?(+m[1])+'/'+(+m[2]):'';};
+  const matchItem=(matchName,code)=>{
+   const byName=(allItems||[]).filter(it=>it.name===matchName);
+   const exact=byName.filter(it=>normCardCode(it.code)===normCardCode(code));
+   if(exact.length===1)return exact[0];
+   const byNum=byName.filter(it=>numPart(it.code)===numPart(code));
+   if(byNum.length===1)return byNum[0];
+   const byCode=(allItems||[]).filter(it=>normCardCode(it.code)===normCardCode(code));
+   if(byCode.length===1)return byCode[0];
+   return null;
+  };
+  const warnings=[];
+  const matched=[];
+  for(const x of BT_SALES){
+   let item=matchItem(x[1],x[2]);
+   if(!item){
+    const {data:ins,error:insErr}=await sb.from('items').insert({name:x[1],code:x[2],quantity:1,category:'カード',notes:'在庫未登録のため売却時に追加 '+BT_MARKER,updated_by:user.email}).select('*').single();
+    if(insErr)throw insErr;
+    item=ins;allItems.push(item);
+    warnings.push(x[0]+'（'+x[2]+'）は在庫未登録だったため追加してから差し引きました。');
+   }
+   matched.push({item_name:x[0],match_name:x[1],code:x[2],condition:x[3],amount:x[4],item});
+  }
+  const key=x=>x.item_name+'|'+(+x.amount||0);
+  const expected=new Map();matched.forEach(x=>expected.set(key(x),(expected.get(key(x))||0)+1));
+  const marked=(existingSales||[]).filter(x=>String(x.notes||'').includes(BT_MARKER));
+  const unmarkedSame=(existingSales||[]).filter(x=>!String(x.notes||'').includes(BT_MARKER)&&expected.has(key(x)));
+  if(unmarkedSame.length)throw new Error('同じ売却らしき記録が既に'+unmarkedSame.length+'件あります。二重投入を避けるため中止しました。');
+  const have=new Map();marked.forEach(x=>have.set(key(x),(have.get(key(x))||0)+1));
+  for(const [k,n] of have){if(n>(expected.get(k)||0))throw new Error('反映済み記録が想定より多いため中止しました: '+k);}
+  const missing=[];const seen=new Map();
+  for(const sale of matched){
+   const k=key(sale),n=(seen.get(k)||0)+1;seen.set(k,n);
+   if(n>(have.get(k)||0))missing.push(sale);
+  }
+  let changed=false;
+  for(const sale of missing){
+   const {error}=await sb.from('sales').insert({
+    item_id:sale.item?sale.item.id:null,item_name:sale.item_name,quantity:1,amount:sale.amount,
+    channel:'バトロコ吉祥寺',sold_at:'2026-12-19',receipt_url:null,
+    notes:BT_MARKER+' 型番:'+sale.code+'／状態:'+sale.condition+'／伝票写真は未登録',updated_by:user.email
+   });
+   if(error)throw error;
+   changed=true;
+  }
+  const groups=new Map();
+  missing.forEach(sale=>{if(!sale.item)return;const g=groups.get(sale.item.id)||{item:sale.item,sold:0};g.sold++;groups.set(sale.item.id,g);});
+  for(const g of groups.values()){
+   let current=+g.item.quantity||0;
+   if(current<g.sold){
+    warnings.push(g.item.name+'の在庫が売却数より少ない（現在'+current+'・売却'+g.sold+'）ため、不足分を在庫追加してから差し引きました。');
+    current=g.sold;
+   }
+   const finalQty=current-g.sold;
+   const {error}=await sb.from('items').update({quantity:finalQty,updated_by:user.email,updated_at:new Date().toISOString()}).eq('id',g.item.id);
+   if(error)throw error;
+   g.item.quantity=finalQty;changed=true;
+  }
+  const {data:foundStore}=await sb.from('stores').select('name').eq('name','バトロコ吉祥寺').limit(1);
+  if(!foundStore||!foundStore.length)await sb.from('stores').insert({name:'バトロコ吉祥寺',area:'その他',station:'吉祥寺',memo:'2026-12-19査定・売却',updated_by:user.email});
+  const [{data:batch,error:batchErr},{data:itemsAfter,error:itemsAfterErr},{data:salesAfter,error:salesAfterErr},{data:logs,error:logErr}]=await Promise.all([
+   sb.from('sales').select('*').eq('channel','バトロコ吉祥寺').eq('sold_at','2026-12-19'),
+   sb.from('items').select('quantity'),
+   sb.from('sales').select('amount,item_name,notes'),
+   sb.from('activity').select('id').eq('action','売却記録').ilike('detail','%'+BT_MARKER+'%').limit(1)
+  ]);
+  if(batchErr)throw batchErr;if(itemsAfterErr)throw itemsAfterErr;if(salesAfterErr)throw salesAfterErr;if(logErr)throw logErr;
+  const batchMarked=(batch||[]).filter(x=>String(x.notes||'').includes(BT_MARKER));
+  const batchTotal=batchMarked.reduce((a,x)=>a+(+x.amount||0),0);
+  if(batchMarked.length!==16||batchTotal!==118100)throw new Error('反映後の確認で売却の件数・合計が合いません: '+batchMarked.length+'件・'+yen(batchTotal));
+  if(changed&&!(logs||[]).length){
+   const {error}=await sb.from('activity').insert({actor:user.email,action:'売却記録',detail:'バトロコ吉祥寺 16点 118,100円 '+BT_MARKER+'／伝票写真は未登録'});
+   if(error)throw error;
+  }
+  const stock=(itemsAfter||[]).reduce((a,x)=>a+(+x.quantity||0),0);
+  const saleRows=(salesAfter||[]).filter(x=>!isExpense(x));
+  const expRows=(salesAfter||[]).filter(isExpense);
+  const salesTotalAfter=saleRows.reduce((a,x)=>a+(+x.amount||0),0);
+  const expTotalAfter=expRows.reduce((a,x)=>a+expenseAmt(x),0);
+  history.replaceState(null,'',location.pathname+location.hash);
+  await load();switchTab('sales');
+  setApplyStatus('反映完了：バトロコ吉祥寺 売却16点・118,100円\n売上合計 '+yen(salesTotalAfter)+'（'+saleRows.length+'件）／出費合計 '+yen(expTotalAfter)+'／売上−出費 '+yen(salesTotalAfter-expTotalAfter)+'／在庫 '+stock.toLocaleString()+'点\n伝票写真は未登録です。'+(warnings.length?'\n注意：'+warnings.join('\n'):''),true);
+  return true;
+ }catch(err){
+  setApplyStatus('バトロコ吉祥寺売却の反映に失敗しました。\n'+(err&&err.message?err.message:String(err))+'\n同じURLをもう一度開くと、不足分だけ再試行します。',false);
+  return false;
+ }
 }
 
 init();
