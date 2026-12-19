@@ -349,6 +349,7 @@ async function load(){resultCount&&(resultCount.textContent='読み込み中…'
  maybeApplyBtSale();
  maybeApplyKfixChannel();
  maybeApplyKfixChannelV3();
+ maybeApplyRepairYodobashiBox();
 }
 function shopRange(it){
  const ps=storePrices.filter(p=>p.item_id===it.id&&p.buy_price!=null).map(p=>p.buy_price);
@@ -2314,6 +2315,158 @@ async function runKfixChannelApplyV3(){
   return true;
  }catch(err){
   setApplyStatus('店舗名の訂正に失敗しました（v3）。\n'+(err&&err.message?err.message:String(err))+'\n同じURLをもう一度開くと再試行します。',false);
+  return false;
+ }
+}
+
+// 2026-12-19 ヨドバシ購入BOX売却の重複修復＋店舗名訂正（統合版）。
+// 経緯：2026-12-18の吉祥寺BOX売却4点（25,200円）が、登録用URL
+// ?apply=kichijoji-box-sale-20261218 の同時実行（競合）により各3件ずつ、
+// 計12件・75,600円に重複登録されてしまった（売上合計が50,400円過大）。
+// あわせて売却先は本人が「100万ボルト吉祥寺・現金受取」と確認済みのため、
+// 残す4件の channel も '吉祥寺（店舗名は写真に記載なし）' から訂正する。
+// 本URL（?apply=repair-yodobashi-box-20261219-v1）で次を冪等に実行する：
+//  (1) 各商品1件だけ残し、重複分（8件・50,400円）を sales から削除する。
+//  (2) 残した4件の channel を '100万ボルト吉祥寺' へ更新し、notes に修復注記を追記する。
+//  (3) 修復後の件数・合計（対象4件・25,200円／全体は修復前−削除分と一致）を検証する。
+// 在庫について：元の登録コード（KBOX）は同日購入→即買取のため出費側も在庫を
+// 増やしておらず、対で売却側も item_id=null・在庫差し引きなしの設計。
+// 重複登録も同じコード経由のため在庫は一切変動していない。よって在庫の復元は
+// 行わず、総点数が修復前後で不変であることだけを検証する。
+// v2（fix-yodobashi-box-channel-20261219-v2）はマーカー正規表現の不整合で未実行。
+// v3（…-v3）は重複があると安全のため中止する設計のため、本統合版を使い v3 は使わない。
+// 本修復の後に v3 を開いても、対象4件は訂正・注記済みのため無変更で完了し競合しない。
+// 1回限りフラグは localStorage の 'krepair-apply-20261219' を使い、ログイン済みの
+// ときだけ判定し、修復が成功したときにだけ立てる。処理本体は冪等で、
+// 途中まで進んだ状態で再実行しても残りの分だけを処理する。
+const KREPAIR_APPLY_PARAM='repair-yodobashi-box-20261219-v1';
+const KREPAIR_DONE_FLAG='krepair-apply-20261219';
+const KREPAIR_NEW_CHANNEL='100万ボルト吉祥寺';
+const KREPAIR_NOTE='／重複修復・店舗名訂正（2026-12-19 本人確認）：重複登録を削除し1件に統一／売却先は100万ボルト吉祥寺・現金受取';
+// [マーカー番号, JAN, 金額]（登録コード KBOX_ROWS と一致）
+const KREPAIR_EXPECTED=[[1,'4521329432304',6700],[2,'4521329462431',6000],[3,'4521329432267',6500],[4,'4521329462226',6000]];
+const KREPAIR_EXPECTED_SALES_TOTAL=988090;
+const KREPAIR_EXPECTED_SALES_COUNT=115;
+function krepairMatchExpected(row){
+ const notes=String(row.notes||'');
+ const m=notes.match(/吉祥寺BOX売却20261218\]-#(\d+)/);
+ const num=m?+m[1]:null;
+ for(const e of KREPAIR_EXPECTED){
+  if(num===e[0])return e;
+  if(notes.includes('JAN:'+e[1]))return e;
+ }
+ return null;
+}
+let krepairApplyStarted=false;
+async function maybeApplyRepairYodobashiBox(){
+ if(krepairApplyStarted)return;
+ if(new URLSearchParams(location.search).get('apply')!==KREPAIR_APPLY_PARAM)return;
+ if(!user)return;
+ if(localStorage.getItem(KREPAIR_DONE_FLAG))return;
+ krepairApplyStarted=true;
+ const ok=await runRepairYodobashiBox();
+ if(ok)localStorage.setItem(KREPAIR_DONE_FLAG,'1');
+}
+async function krepairFetchTargets(){
+ const {data:rows,error}=await sb.from('sales').select('*').eq('sold_at','2026-12-18').ilike('notes','%吉祥寺BOX売却20261218%');
+ if(error)throw error;
+ return rows||[];
+}
+async function krepairTotals(){
+ const [{data:allSales,error:allErr},{data:itemsData,error:itemsErr}]=await Promise.all([
+  sb.from('sales').select('amount,item_name,notes'),
+  sb.from('items').select('quantity')
+ ]);
+ if(allErr)throw allErr;if(itemsErr)throw itemsErr;
+ const saleRows=(allSales||[]).filter(x=>!isExpense(x));
+ const expRows=(allSales||[]).filter(isExpense);
+ return {
+  salesTotal:saleRows.reduce((a,x)=>a+(+x.amount||0),0),
+  salesCount:saleRows.length,
+  expTotal:expRows.reduce((a,x)=>a+expenseAmt(x),0),
+  stock:(itemsData||[]).reduce((a,x)=>a+(+x.quantity||0),0)
+ };
+}
+async function runRepairYodobashiBox(){
+ try{
+  setApplyStatus('ヨドバシ購入BOX売却の重複を修復しています…');
+  const rows=await krepairFetchTargets();
+  // 対象行を商品ごとに仕分けし、想定外の行・金額違いがあれば安全のため中止する。
+  const groups=new Map(KREPAIR_EXPECTED.map(e=>[e[0],[]]));
+  for(const row of rows){
+   const exp=krepairMatchExpected(row);
+   if(!exp)throw new Error('想定外の売却行が混ざっています（'+(row.item_name||row.id)+'）。修復を中止します。');
+   if(+row.amount!==exp[2])throw new Error('対象行の金額が想定と違います（JAN '+exp[1]+'：想定 '+exp[2]+'円／実際 '+(+row.amount)+'円）。修復を中止します。');
+   groups.get(exp[0]).push(row);
+  }
+  for(const e of KREPAIR_EXPECTED){
+   if(!groups.get(e[0]).length)throw new Error('対象の売却行が見つかりません（マーカー #'+e[0]+'）。修復を中止します。');
+  }
+  const before=await krepairTotals();
+  // 各商品で最も古い1件を残し、残りを重複として削除する。
+  const keep=[],del=[];
+  for(const e of KREPAIR_EXPECTED){
+   const sorted=groups.get(e[0]).slice().sort((a,b)=>{
+    const ca=String(a.created_at||''),cb=String(b.created_at||'');
+    if(ca!==cb)return ca<cb?-1:1;
+    return String(a.id)<String(b.id)?-1:1;
+   });
+   keep.push(sorted[0]);
+   del.push(...sorted.slice(1));
+  }
+  const deletedAmount=del.reduce((a,x)=>a+(+x.amount||0),0);
+  for(const row of del){
+   const {error:delErr}=await sb.from('sales').delete().eq('id',row.id);
+   if(delErr)throw delErr;
+  }
+  // 残した4件の売却先を訂正し、修復注記を追記する。
+  let channelChanged=false;
+  for(const row of keep){
+   const patch={};
+   if(row.channel!==KREPAIR_NEW_CHANNEL)patch.channel=KREPAIR_NEW_CHANNEL;
+   if(!String(row.notes||'').includes('重複修復'))patch.notes=String(row.notes||'')+KREPAIR_NOTE;
+   if(Object.keys(patch).length){
+    patch.updated_by=user.email;
+    const {error:upErr}=await sb.from('sales').update(patch).eq('id',row.id);
+    if(upErr)throw upErr;
+    channelChanged=true;
+   }
+  }
+  const changed=del.length>0||channelChanged;
+  if(changed){
+   const {data:logs,error:logErr}=await sb.from('activity').select('id').eq('action','修復').ilike('detail','%重複修復20261219%').limit(1);
+   if(logErr)throw logErr;
+   if(!(logs||[]).length){
+    const {error}=await sb.from('activity').insert({actor:user.email,action:'修復',detail:'[重複修復20261219] ヨドバシ購入BOX売却（2026-12-18）の重複登録'+del.length+'件・'+yen(deletedAmount)+'を削除し各1件に統一／残した4件（25,200円）の売却先を「100万ボルト吉祥寺」へ訂正（本人確認：100万ボルト吉祥寺・現金受取）／在庫は元の登録が差し引きなしのため不変'});
+    if(error)throw error;
+   }
+  }
+  // 修復後の検証：対象は各商品1件ずつ・計4件・25,200円で、売却先と注記が揃っていること。
+  const afterRows=await krepairFetchTargets();
+  const afterCounts=new Map(KREPAIR_EXPECTED.map(e=>[e[0],0]));
+  let afterTotal=0;
+  for(const row of afterRows){
+   const exp=krepairMatchExpected(row);
+   if(!exp)throw new Error('修復後の確認で想定外の売却行が残っています。');
+   afterCounts.set(exp[0],afterCounts.get(exp[0])+1);
+   afterTotal+=(+row.amount||0);
+   if(row.channel!==KREPAIR_NEW_CHANNEL)throw new Error('修復後の確認で売却先が揃いませんでした。');
+   if(!String(row.notes||'').includes('重複修復'))throw new Error('修復後の確認で修復注記が入っていません。');
+  }
+  if(afterRows.length!==4||afterTotal!==25200||[...afterCounts.values()].some(n=>n!==1))throw new Error('修復後の確認で対象が4件・25,200円に揃いませんでした: '+afterRows.length+'件・'+yen(afterTotal));
+  // 全体は「修復前 − 削除分」と一致し、出費・在庫は不変であること。
+  const after=await krepairTotals();
+  if(after.salesTotal!==before.salesTotal-deletedAmount||after.salesCount!==before.salesCount-del.length)throw new Error('修復後の確認で全体の売上・件数が削除分と一致しません。');
+  if(after.expTotal!==before.expTotal)throw new Error('修復後の確認で出費合計が変わっています。');
+  if(after.stock!==before.stock)throw new Error('修復後の確認で在庫点数が変わっています。');
+  const warnings=[];
+  if(after.salesTotal!==KREPAIR_EXPECTED_SALES_TOTAL||after.salesCount!==KREPAIR_EXPECTED_SALES_COUNT)warnings.push('全体の売上が想定（'+yen(KREPAIR_EXPECTED_SALES_TOTAL)+'・'+KREPAIR_EXPECTED_SALES_COUNT+'件）と違います: '+yen(after.salesTotal)+'・'+after.salesCount+'件（他の登録・変更が入った可能性があります。対象4件の修復と削除分の整合は確認済みです）');
+  history.replaceState(null,'',location.pathname+location.hash);
+  await load();switchTab('sales');
+  setApplyStatus('修復完了：ヨドバシ購入BOX売却の重複'+del.length+'件・'+yen(deletedAmount)+'を削除し、各1件（4件・25,200円）に統一しました。\n残した4件の売却先は「100万ボルト吉祥寺」に訂正済みです。\n売上合計 '+yen(after.salesTotal)+'（'+after.salesCount+'件）／出費合計 '+yen(after.expTotal)+'／売上−出費 '+yen(after.salesTotal-after.expTotal)+'／在庫 '+after.stock.toLocaleString()+'点（元の登録が在庫差し引きなしのため不変）'+(warnings.length?'\n注意：'+warnings.join('\n'):''),true);
+  return true;
+ }catch(err){
+  setApplyStatus('重複の修復に失敗しました。\n'+(err&&err.message?err.message:String(err))+'\n同じURLをもう一度開くと、残りの分だけ再試行します。',false);
   return false;
  }
 }
