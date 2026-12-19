@@ -348,6 +348,7 @@ async function load(){resultCount&&(resultCount.textContent='読み込み中…'
  maybeApplyHb2Receipt();
  maybeApplyBtSale();
  maybeApplyKfixChannel();
+ maybeApplyKfixChannelV3();
 }
 function shopRange(it){
  const ps=storePrices.filter(p=>p.item_id===it.id&&p.buy_price!=null).map(p=>p.buy_price);
@@ -2222,6 +2223,97 @@ async function runKfixChannelApply(){
   return true;
  }catch(err){
   setApplyStatus('店舗名の訂正に失敗しました。\n'+(err&&err.message?err.message:String(err))+'\n同じURLをもう一度開くと再試行します。',false);
+  return false;
+ }
+}
+
+// 2026-12-19 ヨドバシ購入BOX4点の売却先 店舗名訂正用URL（v3・v2の修復版）。
+// v2が失敗した原因：対象行の notes は '[吉祥寺BOX売却20261218]-#n JAN:…' という形式
+// （マーカーブラケットの閉じ ']' の後に '-#n' が続く）だが、v2の照合正規表現
+// /吉祥寺BOX売却20261218-#\d+/ は ']' を挟まない前提だったため、実在する4行が
+// すべて照合から外れ「0件」になった。ilike の部分一致自体はヒットしていた。
+// v3では (1) ']' を含む正しいマーカー正規表現と、(2) notes 内の JAN コードの
+// 2系統で対象行を特定し、金額も JAN ごとに照合してから訂正する。
+// ログイン済みで ?apply=fix-yodobashi-box-channel-20261219-v3 を開くと実行する。
+// 1回限りフラグは localStorage の 'kfix-apply-20261219-v3' を使い、ログイン済みの
+// ときだけ判定し、訂正が成功したときにだけ立てる。処理本体は冪等。
+const KFIX3_APPLY_PARAM='fix-yodobashi-box-channel-20261219-v3';
+const KFIX3_DONE_FLAG='kfix-apply-20261219-v3';
+const KFIX3_NEW_CHANNEL='100万ボルト吉祥寺';
+const KFIX3_NOTE='／店舗名訂正（2026-12-19 本人確認）：売却先は100万ボルト吉祥寺・現金受取';
+// [マーカー番号, JAN, 金額]（登録コード KBOX_ROWS と一致）
+const KFIX3_EXPECTED=[[1,'4521329432304',6700],[2,'4521329462431',6000],[3,'4521329432267',6500],[4,'4521329462226',6000]];
+function kfix3MarkerNum(notes){
+ const m=String(notes||'').match(/吉祥寺BOX売却20261218\]-#(\d+)/);
+ return m?+m[1]:null;
+}
+function kfix3MatchExpected(row){
+ const notes=String(row.notes||'');
+ const num=kfix3MarkerNum(notes);
+ for(const e of KFIX3_EXPECTED){
+  if(num===e[0])return e;
+  if(notes.includes('JAN:'+e[1]))return e;
+ }
+ return null;
+}
+let kfix3ApplyStarted=false;
+async function maybeApplyKfixChannelV3(){
+ if(kfix3ApplyStarted)return;
+ if(new URLSearchParams(location.search).get('apply')!==KFIX3_APPLY_PARAM)return;
+ if(!user)return;
+ if(localStorage.getItem(KFIX3_DONE_FLAG))return;
+ kfix3ApplyStarted=true;
+ const ok=await runKfixChannelApplyV3();
+ if(ok)localStorage.setItem(KFIX3_DONE_FLAG,'1');
+}
+async function runKfixChannelApplyV3(){
+ try{
+  setApplyStatus('ヨドバシ購入BOX4点の売却先を訂正しています…（v3）');
+  const {data:rows,error:selErr}=await sb.from('sales').select('*').eq('sold_at','2026-12-18').ilike('notes','%吉祥寺BOX売却20261218%');
+  if(selErr)throw selErr;
+  const targets=[];
+  const seenExp=new Set();
+  for(const row of (rows||[])){
+   const exp=kfix3MatchExpected(row);
+   if(!exp)continue;
+   if(+row.amount!==exp[2])throw new Error('対象行の金額が想定と違います（JAN '+exp[1]+'：想定 '+exp[2]+'円／実際 '+(+row.amount)+'円）。訂正を中止します。');
+   if(seenExp.has(exp[0]))throw new Error('対象行が重複しています（マーカー #'+exp[0]+'）。訂正を中止します。');
+   seenExp.add(exp[0]);
+   targets.push(row);
+  }
+  if(targets.length!==4)throw new Error('訂正対象の売却行が4件見つかりません: '+targets.length+'件');
+  const total=targets.reduce((a,x)=>a+(+x.amount||0),0);
+  if(total!==25200)throw new Error('訂正対象の合計が合いません: '+yen(total));
+  let changed=false;
+  for(const row of targets){
+   const patch={};
+   if(row.channel!==KFIX3_NEW_CHANNEL)patch.channel=KFIX3_NEW_CHANNEL;
+   if(!String(row.notes||'').includes('店舗名訂正'))patch.notes=String(row.notes||'')+KFIX3_NOTE;
+   if(Object.keys(patch).length){
+    patch.updated_by=user.email;
+    const {error:upErr}=await sb.from('sales').update(patch).eq('id',row.id);
+    if(upErr)throw upErr;
+    changed=true;
+   }
+  }
+  const {data:after,error:afterErr}=await sb.from('sales').select('*').eq('sold_at','2026-12-18').ilike('notes','%吉祥寺BOX売却20261218%');
+  if(afterErr)throw afterErr;
+  const fixed=(after||[]).filter(x=>kfix3MatchExpected(x));
+  if(fixed.length!==4||fixed.some(x=>x.channel!==KFIX3_NEW_CHANNEL))throw new Error('訂正後の確認で売却先が揃いませんでした。');
+  if(changed){
+   const {data:logs,error:logErr}=await sb.from('activity').select('id').eq('action','訂正').ilike('detail','%店舗名訂正20261219v3%').limit(1);
+   if(logErr)throw logErr;
+   if(!(logs||[]).length){
+    const {error}=await sb.from('activity').insert({actor:user.email,action:'訂正',detail:'[店舗名訂正20261219v3] ヨドバシ購入BOX4点（2026-12-18売却・25,200円）の売却先を「吉祥寺（店舗名は写真に記載なし）」から「100万ボルト吉祥寺」へ訂正（本人確認：100万ボルト吉祥寺・現金受取）'});
+    if(error)throw error;
+   }
+  }
+  history.replaceState(null,'',location.pathname+location.hash);
+  await load();switchTab('sales');
+  setApplyStatus('訂正完了：ヨドバシ購入BOX4点（ニンジャスピナー／ハドウ／ムニキスゼロ／ストームエメラルダ・25,200円）の売却先を「100万ボルト吉祥寺」に訂正しました。',true);
+  return true;
+ }catch(err){
+  setApplyStatus('店舗名の訂正に失敗しました（v3）。\n'+(err&&err.message?err.message:String(err))+'\n同じURLをもう一度開くと再試行します。',false);
   return false;
  }
 }
