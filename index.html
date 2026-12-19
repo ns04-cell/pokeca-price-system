@@ -342,6 +342,8 @@ async function load(){resultCount&&(resultCount.textContent='読み込み中…'
  maybeApplyHvReceipt();
  maybeApplyYodobashiExpense();
  maybeApplyKichijojiBoxSale();
+ maybeApplyHbSale();
+ maybeApplyHbReceipt();
 }
 function shopRange(it){
  const ps=storePrices.filter(p=>p.item_id===it.id&&p.buy_price!=null).map(p=>p.buy_price);
@@ -1791,6 +1793,212 @@ setApplyStatus('反映完了：吉祥寺 BOX4点・25,200円を売却に反映�
 }catch(err){
 setApplyStatus('吉祥寺BOX売却の反映に失敗しました。\n'+(err&&err.message?err.message:String(err))+'\n同じURLをもう一度開くと、不足分だけ再試行します。',false);
 }
+}
+
+
+// 2026-12-19 100万ボルト吉祥寺 BOX売却9点・94,000円の反映用URL。
+// ログイン済みで ?apply=hyakumanvolt-box-sale-20261219 を開くと1回だけ実行する。
+// 売却は1点ごとの個別金額で sales へ9行、在庫は名前＋状態で照合して売却分だけ差し引く。
+// 再実行しても不足分だけ投入し二重記録しない。
+// 伝票写真は公開コードに埋め込まず、
+// 別URL ?apply=hyakumanvolt-box-receipt-20261219 の登録UIから家族共有DBへ登録する。
+const HB_APPLY_PARAM='hyakumanvolt-box-sale-20261219';
+const HB_MARKER='[100万ボルト吉祥寺BOX売却20261219]';
+const HB_SALES=[["テラスタルフェスex BOX", "テラスタルフェスex", "未開封・シュリンクあり", 15500], ["ニンジャスピナー BOX（シュリンクあり）", "ニンジャスピナー", "未開封・シュリンクあり", 6700], ["ニンジャスピナー BOX（シュリンクあり）", "ニンジャスピナー", "未開封・シュリンクあり", 6700], ["ニンジャスピナー BOX（シュリンクあり）", "ニンジャスピナー", "未開封・シュリンクあり", 6700], ["ニンジャスピナー BOX（シュリンクなし）", "ニンジャスピナー", "未開封・シュリンクなし", 6400], ["30th CELEBRATION 9種セット", "30th CELEBRATION 9種セット", "未開封", 13000], ["30th CELEBRATION 9種セット", "30th CELEBRATION 9種セット", "未開封", 13000], ["30th CELEBRATION 9種セット", "30th CELEBRATION 9種セット", "未開封", 13000], ["30th CELEBRATION 9種セット", "30th CELEBRATION 9種セット", "未開封", 13000]];
+let hbApplyStarted=false;
+async function maybeApplyHbSale(){
+ if(hbApplyStarted)return;
+ if(new URLSearchParams(location.search).get('apply')!==HB_APPLY_PARAM)return;
+ if(!user)return;
+ hbApplyStarted=true;
+ try{
+  setApplyStatus('100万ボルト吉祥寺 BOX売却9点・94,000円を反映しています…');
+  if(HB_SALES.length!==9||HB_SALES.reduce((a,x)=>a+x[3],0)!==94000)throw new Error('売却データの件数・合計が合いません。');
+  const [{data:allItems,error:itemErr},{data:existingSales,error:saleErr}]=await Promise.all([
+   sb.from('items').select('*'),
+   sb.from('sales').select('*').eq('channel','100万ボルト吉祥寺').eq('sold_at','2026-12-19')
+  ]);
+  if(itemErr)throw itemErr;if(saleErr)throw saleErr;
+  const matchItem=(matchName,condition)=>{
+   const byName=(allItems||[]).filter(it=>it.name===matchName);
+   if(condition){
+    const byCond=byName.filter(it=>String(it.condition||'')===condition);
+    if(byCond.length===1)return byCond[0];
+    if(byCond.length>1){
+     const stocked=byCond.filter(it=>(+it.quantity||0)>0);
+     if(stocked.length===1)return stocked[0];
+     return byCond[0];
+    }
+   }
+   if(byName.length===1)return byName[0];
+   if(byName.length>1){
+    const stocked=byName.filter(it=>(+it.quantity||0)>0);
+    if(stocked.length===1)return stocked[0];
+    return byName[0];
+   }
+   return null;
+  };
+  const warnings=[];
+  const matched=[];
+  for(const x of HB_SALES){
+   let item=matchItem(x[1],x[2]);
+   if(!item){
+    const {data:ins,error:insErr}=await sb.from('items').insert({name:x[1],code:'',quantity:1,category:'BOX',condition:x[2]||'未開封',notes:'在庫未登録のため売却時に追加 '+HB_MARKER,updated_by:user.email}).select('*').single();
+    if(insErr)throw insErr;
+    item=ins;allItems.push(item);
+    warnings.push(x[0]+'は在庫未登録だったため追加してから差し引きました。');
+   }
+   matched.push({item_name:x[0],match_name:x[1],condition:x[2],amount:x[3],item});
+  }
+  const key=x=>x.item_name+'|'+(+x.amount||0);
+  const expected=new Map();matched.forEach(x=>expected.set(key(x),(expected.get(key(x))||0)+1));
+  const marked=(existingSales||[]).filter(x=>String(x.notes||'').includes(HB_MARKER));
+  const unmarkedSame=(existingSales||[]).filter(x=>!String(x.notes||'').includes(HB_MARKER)&&expected.has(key(x)));
+  if(unmarkedSame.length)throw new Error('同じ売却らしき記録が既に'+unmarkedSame.length+'件あります。二重投入を避けるため中止しました。');
+  const have=new Map();marked.forEach(x=>have.set(key(x),(have.get(key(x))||0)+1));
+  for(const [k,n] of have){if(n>(expected.get(k)||0))throw new Error('反映済み記録が想定より多いため中止しました: '+k);}
+  const missing=[];const seen=new Map();
+  for(const sale of matched){
+   const k=key(sale),n=(seen.get(k)||0)+1;seen.set(k,n);
+   if(n>(have.get(k)||0))missing.push(sale);
+  }
+  let changed=false;
+  for(const sale of missing){
+   const {error}=await sb.from('sales').insert({
+    item_id:sale.item?sale.item.id:null,item_name:sale.item_name,quantity:1,amount:sale.amount,
+    channel:'100万ボルト吉祥寺',sold_at:'2026-12-19',receipt_url:null,
+    notes:HB_MARKER+' 状態:'+sale.condition+'／伝票写真は後日登録',updated_by:user.email
+   });
+   if(error)throw error;
+   changed=true;
+  }
+  const groups=new Map();
+  missing.forEach(sale=>{if(!sale.item)return;const g=groups.get(sale.item.id)||{item:sale.item,sold:0};g.sold++;groups.set(sale.item.id,g);});
+  for(const g of groups.values()){
+   let current=+g.item.quantity||0;
+   if(current<g.sold){
+    warnings.push(g.item.name+'の在庫が売却数より少ない（現在'+current+'・売却'+g.sold+'）ため、不足分を在庫追加してから差し引きました。');
+    current=g.sold;
+   }
+   const finalQty=current-g.sold;
+   const {error}=await sb.from('items').update({quantity:finalQty,updated_by:user.email,updated_at:new Date().toISOString()}).eq('id',g.item.id);
+   if(error)throw error;
+   g.item.quantity=finalQty;changed=true;
+  }
+  const {data:foundStore}=await sb.from('stores').select('name').eq('name','100万ボルト吉祥寺').limit(1);
+  if(!foundStore||!foundStore.length)await sb.from('stores').insert({name:'100万ボルト吉祥寺',area:'その他',station:'吉祥寺',memo:'2026-12-19 BOX売却',updated_by:user.email});
+  const [{data:batch,error:batchErr},{data:itemsAfter,error:itemsAfterErr},{data:salesAfter,error:salesAfterErr},{data:logs,error:logErr}]=await Promise.all([
+   sb.from('sales').select('*').eq('channel','100万ボルト吉祥寺').eq('sold_at','2026-12-19'),
+   sb.from('items').select('quantity'),
+   sb.from('sales').select('amount,item_name,notes'),
+   sb.from('activity').select('id').eq('action','売却記録').ilike('detail','%'+HB_MARKER+'%').limit(1)
+  ]);
+  if(batchErr)throw batchErr;if(itemsAfterErr)throw itemsAfterErr;if(salesAfterErr)throw salesAfterErr;if(logErr)throw logErr;
+  const batchMarked=(batch||[]).filter(x=>String(x.notes||'').includes(HB_MARKER));
+  const batchTotal=batchMarked.reduce((a,x)=>a+(+x.amount||0),0);
+  if(batchMarked.length!==9||batchTotal!==94000)throw new Error('反映後の確認で売却の件数・合計が合いません: '+batchMarked.length+'件・'+yen(batchTotal));
+  if(changed&&!(logs||[]).length){
+   const {error}=await sb.from('activity').insert({actor:user.email,action:'売却記録',detail:'100万ボルト吉祥寺 BOX売却 9点 94,000円 '+HB_MARKER+'／伝票写真は後日登録'});
+   if(error)throw error;
+  }
+  const stock=(itemsAfter||[]).reduce((a,x)=>a+(+x.quantity||0),0);
+  const saleRows=(salesAfter||[]).filter(x=>!isExpense(x));
+  const expRows=(salesAfter||[]).filter(isExpense);
+  const salesTotalAfter=saleRows.reduce((a,x)=>a+(+x.amount||0),0);
+  const expTotalAfter=expRows.reduce((a,x)=>a+expenseAmt(x),0);
+  history.replaceState(null,'',location.pathname+location.hash);
+  await load();switchTab('sales');
+  setApplyStatus('反映完了：100万ボルト吉祥寺 BOX売却9点・94,000円\n売上合計 '+yen(salesTotalAfter)+'（'+saleRows.length+'件）／出費合計 '+yen(expTotalAfter)+'／売上−出費 '+yen(salesTotalAfter-expTotalAfter)+'／在庫 '+stock.toLocaleString()+'点\n伝票写真は未登録です。?apply=hyakumanvolt-box-receipt-20261219 を開いて登録してください。'+(warnings.length?'\n注意：'+warnings.join('\n'):''),true);
+ }catch(err){
+  setApplyStatus('100万ボルト吉祥寺BOX売却の反映に失敗しました。\n'+(err&&err.message?err.message:String(err))+'\n同じURLをもう一度開くと、不足分だけ再試行します。',false);
+ }
+}
+
+// 2026-12-19 100万ボルト吉祥寺 伝票写真1枚の後日登録用URL。
+// ログイン済みで ?apply=hyakumanvolt-box-receipt-20261219 を開くと登録UIを表示する。
+// 写真は公開コードに埋め込まず、ログイン済みブラウザでファイル選択→800px縮小→DBへ保存する。
+// 伝票写真は売却1行目へ添付し、全9行の備考へ登録済みを記録する。
+const HB_RECEIPT_PARAM='hyakumanvolt-box-receipt-20261219';
+let hbReceiptStarted=false;
+async function maybeApplyHbReceipt(){
+ if(hbReceiptStarted)return;
+ if(new URLSearchParams(location.search).get('apply')!==HB_RECEIPT_PARAM)return;
+ if(!user)return;
+ hbReceiptStarted=true;
+ try{
+  setApplyStatus('100万ボルト吉祥寺 伝票写真登録を準備しています…');
+  const {data:batch,error}=await sb.from('sales').select('*').eq('channel','100万ボルト吉祥寺').eq('sold_at','2026-12-19');
+  if(error)throw error;
+  const marked=(batch||[]).filter(x=>String(x.notes||'').includes(HB_MARKER));
+  const total=marked.reduce((a,x)=>a+(+x.amount||0),0);
+  if(marked.length!==9||total!==94000)throw new Error('100万ボルト吉祥寺BOX売却9点・94,000円が見つかりません（'+marked.length+'件・'+yen(total)+'）。先に売却反映URLを開いてください。');
+  const withReceipt=marked.filter(x=>x.receipt_url).length;
+  await load();switchTab('sales');
+  setApplyStatus('100万ボルト吉祥寺 BOX売却9点・94,000円を確認しました。\n伝票写真登録済み: '+withReceipt+'件\n下の欄から伝票写真1枚を選ぶと、家族共有DBへ登録します（公開コードには埋め込みません）。',true);
+  showHbReceiptUpload(marked);
+ }catch(err){
+  setApplyStatus('伝票写真登録の準備に失敗しました。\n'+(err&&err.message?err.message:String(err))+'\n同じURLをもう一度開くと再試行します。',false);
+ }
+}
+function showHbReceiptUpload(marked){
+ const box=applyStatusBox();box.style.display='none';
+ let wrap=document.getElementById('hbReceiptUpload');
+ if(wrap)wrap.remove();
+ wrap=document.createElement('div');wrap.id='hbReceiptUpload';
+ wrap.setAttribute('role','dialog');wrap.setAttribute('aria-modal','true');
+ wrap.setAttribute('aria-label','伝票写真の登録');
+ wrap.style.cssText='position:fixed;inset:0;z-index:100;overflow-y:auto;-webkit-overflow-scrolling:touch;background:#f4f6f8;color:#0f172a;font-size:16px;line-height:1.7;padding:16px;padding-bottom:calc(32px + env(safe-area-inset-bottom))';
+ const targets=[marked[0]].filter(Boolean);
+ wrap.innerHTML='<div style="max-width:640px;margin:0 auto;background:#fff;border:2px solid #94a3b8;border-radius:16px;padding:18px">'
+  +'<button type="button" id="hbReceiptClose" aria-label="登録せずに閉じる" style="float:right;min-height:44px;padding:8px 14px;margin:0 0 8px 12px;border:2px solid #64748b;border-radius:999px;background:#fff;color:#111827;font-weight:800;font-size:15px">閉じる</button>'
+  +'<b style="font-size:19px">伝票写真の登録（100万ボルト吉祥寺 2026-12-19 BOX売却）</b><br>'
+  +'伝票写真1枚を選んでください。切り抜かず全体を800px幅へ縮小して家族共有DBへ保存します。<br>'
+  +'<label style="display:block;margin-top:16px;font-weight:800">伝票写真（BOX売却9点・94,000円）'
+  +'<input type="file" id="hbReceiptFile1" accept="image/*" style="display:block;width:100%;min-height:52px;margin-top:8px;padding:12px;border:2px solid #64748b;border-radius:12px;background:#fff;font-size:16px"></label>'
+  +'<button type="button" id="hbReceiptBtn" style="display:block;width:100%;min-height:56px;margin-top:20px;padding:14px 18px;font-size:18px;font-weight:800;border:2px solid #854d0e;border-radius:12px;background:#facc15;color:#111827">写真を登録する</button>'
+  +'<div id="hbReceiptMsg" aria-live="polite" style="margin-top:12px;font-weight:700"></div>'
+  +'</div>';
+ document.body.appendChild(wrap);
+ wrap.scrollTop=0;
+ document.getElementById('hbReceiptClose').onclick=()=>{wrap.remove();};
+ const shrink=file=>new Promise((resolve,reject)=>{
+  const img=new Image();const url=URL.createObjectURL(file);
+  img.onload=()=>{try{
+   const w=Math.min(800,img.naturalWidth);const h=Math.round(img.naturalHeight*w/img.naturalWidth);
+   const cv=document.createElement('canvas');cv.width=w;cv.height=h;
+   cv.getContext('2d').drawImage(img,0,0,w,h);
+   URL.revokeObjectURL(url);resolve(cv.toDataURL('image/jpeg',0.82));
+  }catch(e){reject(e);}};
+  img.onerror=reject;img.src=url;
+ });
+ document.getElementById('hbReceiptBtn').onclick=async()=>{
+  const msg=document.getElementById('hbReceiptMsg');
+  try{
+   msg.textContent='登録しています…';
+   const file=document.getElementById('hbReceiptFile1').files[0]||null;
+   if(!file)throw new Error('写真が選ばれていません。');
+   const url=await shrink(file);
+   for(let i=0;i<marked.length;i++){
+    const row=marked[i];
+    const notes=String(row.notes||'').replace('伝票写真は後日登録','伝票写真登録済み');
+    const patch={notes:notes.includes('伝票写真登録済み')?notes:notes+'／伝票写真登録済み',updated_by:user.email};
+    if(targets.indexOf(row)>=0)patch.receipt_url=url;
+    const {error}=await sb.from('sales').update(patch).eq('id',row.id);
+    if(error)throw error;
+   }
+   const {error:actErr}=await sb.from('activity').insert({actor:user.email,action:'レシート写真登録',detail:'100万ボルト吉祥寺 2026-12-19 伝票写真1枚（BOX売却9点・94,000円） '+HB_MARKER});
+   if(actErr)throw actErr;
+   const {data:after,error:afterErr}=await sb.from('sales').select('amount,notes,receipt_url').eq('channel','100万ボルト吉祥寺').eq('sold_at','2026-12-19');
+   if(afterErr)throw afterErr;
+   const rows=(after||[]).filter(x=>String(x.notes||'').includes(HB_MARKER));
+   const withReceipt=rows.filter(x=>x.receipt_url).length;
+   const noted=rows.filter(x=>String(x.notes||'').includes('伝票写真登録済み')).length;
+   msg.textContent='登録完了：伝票写真を売却記録へ登録（写真添付'+withReceipt+'件／備考登録済み'+noted+'件）。右上の「閉じる」で売却記録に戻れます。';
+   await load();switchTab('sales');
+  }catch(err){
+   msg.textContent='登録に失敗しました：'+(err&&err.message?err.message:String(err));
+  }
+ };
 }
 
 init();
