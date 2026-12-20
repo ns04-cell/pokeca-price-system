@@ -453,6 +453,7 @@ async function load(){resultCount&&(resultCount.textContent='読み込み中…'
  maybeApplyBoxImgFix();
  maybeApplyHadouImgFix();
  maybeApplyYanoguchiExpense();
+ maybeApplyEeveeStarter();
 }
 function shopRange(it){
  const ps=storePrices.filter(p=>p.item_id===it.id&&p.buy_price!=null).map(p=>p.buy_price);
@@ -2971,6 +2972,58 @@ setApplyStatus('登録完了：電車代（矢野口駅→立川駅）253円×2�
 return true;
 }catch(err){
 setApplyStatus('電車代の出費登録に失敗しました。\n'+(err&&err.message?err.message:String(err))+'\n同じURLをもう一度開くと、不足分だけ再試行します。',false);
+return false;
+}
+}
+
+
+// 2026-12-20 スターターセットex イーブイex（未開封×1）を在庫へ新規登録するURL。
+// ログイン済みで?apply=eevee-starter-add-20261220-v2 を開くと実行する。フラグ 'pc-eevee-starter-add-20261220' は成功時にだけ立てる。
+// 2026-12-16 TSUTAYA千歳烏山店の福袋（15,000円）の中身として入手し、在庫未登録だったもの。
+// 再実行しても二重登録しない（名前の完全一致と notes のマーカーで判定）。
+const EEVEE_APPLY_PARAM='eevee-starter-add-20261220-v2';
+const EEVEE_MARKER='[イーブイexスターター登録20261220]';
+const EEVEE_DONE_FLAG='pc-eevee-starter-add-20261220';
+const EEVEE_ITEM={name:'スターターセットex イーブイex',category:'デッキ',quantity:1,code:'local-starter-eevee',condition:'未開封',set_name:'スターターセットex イーブイex',image_url:'https://www.pokemon-card.com/ex/me/assets/images/deck_pkg-ylw-m0te1g6j.png'};
+let eeveeApplyStarted=false;
+async function maybeApplyEeveeStarter(){
+if(eeveeApplyStarted)return;
+if(new URLSearchParams(location.search).get('apply')!==EEVEE_APPLY_PARAM)return;
+if(!user)return;
+if(localStorage.getItem(EEVEE_DONE_FLAG))return;
+eeveeApplyStarted=true;
+const ok=await runEeveeStarterAdd();
+if(ok)localStorage.setItem(EEVEE_DONE_FLAG,'1');
+}
+async function runEeveeStarterAdd(){
+try{
+setApplyStatus('スターターセットex イーブイex を在庫に登録しています…');
+const {data:existing,error:selErr}=await sb.from('items').select('*').eq('name',EEVEE_ITEM.name);
+if(selErr)throw selErr;
+const dup=(existing||[]).filter(x=>String(x.code||'')===EEVEE_ITEM.code||String(x.notes||'').includes('イーブイexスターター登録20261220'));
+let inserted=false;
+if(!dup.length){
+if((existing||[]).length)throw new Error('同じ名前の在庫が既にありますが、今回の登録分とは確認できませんでした。二重登録を避けるため中止します。');
+const {error:insErr}=await sb.from('items').insert({name:EEVEE_ITEM.name,category:EEVEE_ITEM.category,code:EEVEE_ITEM.code,is_psa:false,quantity:EEVEE_ITEM.quantity,condition:EEVEE_ITEM.condition,set_name:EEVEE_ITEM.set_name,image_url:EEVEE_ITEM.image_url,notes:'2026-12-16 TSUTAYA千歳烏山店の福袋（15,000円）の中身として入手。在庫未登録のため追加 '+EEVEE_MARKER,updated_by:user.email});
+if(insErr)throw insErr;
+inserted=true;
+await sb.from('activity').insert({actor:user.email,action:'追加',detail:EEVEE_ITEM.name+' ×1（福袋の中身・在庫未登録分） '+EEVEE_MARKER});
+}
+const {data:after,error:afterErr}=await sb.from('items').select('*').eq('name',EEVEE_ITEM.name);
+if(afterErr)throw afterErr;
+const marked=(after||[]).filter(x=>String(x.notes||'').includes('イーブイexスターター登録20261220'));
+if(marked.length!==1)throw new Error('登録後の確認で対象が'+marked.length+'件でした（1件のはずです）。');
+const row=marked[0];
+if(+row.quantity!==1||row.category!=='デッキ'||row.condition!=='未開封')throw new Error('登録内容が想定と違います: 数量'+row.quantity+'／種別'+row.category+'／状態'+row.condition);
+const {data:allItems,error:allErr}=await sb.from('items').select('quantity');
+if(allErr)throw allErr;
+const stock=(allItems||[]).reduce((a,x)=>a+(+x.quantity||0),0);
+history.replaceState(null,'',location.pathname+location.hash);
+await load();switchTab('inventory');
+setApplyStatus((inserted?'登録完了':'登録済みでした（再登録はしていません）')+'：スターターセットex イーブイex（デッキ・未開封）×1 を在庫に入れました\n在庫合計 '+stock.toLocaleString()+'点',true);
+return true;
+}catch(err){
+setApplyStatus('スターターセットex イーブイex の在庫登録に失敗しました。\n'+(err&&err.message?err.message:String(err))+'\n同じURLをもう一度開くと再試行します（二重登録はしません）。',false);
 return false;
 }
 }
