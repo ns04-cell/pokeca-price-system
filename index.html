@@ -33,6 +33,9 @@ details{margin:var(--s4) 0}summary{cursor:pointer;padding:var(--s3) 0;font-weigh
 .apprRow{display:flex;justify-content:space-between;align-items:baseline;gap:var(--s2);padding:3px 0;border-bottom:1px solid #e5e7eb}
 .apprRow:last-child{border-bottom:0}
 .apprStore{font-weight:700;min-width:0}
+.xBtn{display:inline-flex;align-items:center;justify-content:center;min-width:26px;height:22px;padding:0 7px;margin-left:6px;border-radius:999px;background:#000;color:#fff;font-size:12px;font-weight:900;line-height:1;text-decoration:none;vertical-align:middle;cursor:pointer}
+a.xBtn:hover,span.xBtn:hover{background:#333}
+.storeHead .xBtn{height:26px;min-width:32px;font-size:14px}
 .apprDate{color:var(--mut);font-size:12px;font-weight:700;white-space:nowrap}
 .apprVal{font-weight:800;font-size:clamp(17px,5vw,19px);white-space:nowrap;color:#92400e}
 .apprNone{color:var(--mut);font-weight:700;padding:3px 0}
@@ -495,10 +498,14 @@ function appraisalsForItem(it){
  byStore.forEach(r=>{[...r.prices].sort((a,b)=>b-a).forEach(price=>rows.push({store:r.store,date:r.date,price}));});
  return rows.sort((a,b)=>b.price-a.price);
 }
+const STORE_X=[['ポケチョップ','Pokechop_tachi'],['買取アリーナ','kaitori_arena'],['千歳烏山','2230de'],['府中駅前','TTC_fuchu'],['多摩境','PAOtoreka_tama'],['フルコンプ八王子','fc_hachioji'],['カードキングダム渋谷','CK_shibuya'],['100万ボルト','100man_bolt'],['バトロコ吉祥寺','batoloco_kjz'],['Japan TCG Center吉祥寺','JTC_kichijoji'],['アメニティードリーム吉祥寺','amenity_kichi'],['竜星のPAO立川','PAOcard_tati'],['竜星のPAO八王子','PAOcard_hachi']];
+function storeX(name){const n=String(name||'');for(const kv of STORE_X)if(n.includes(kv[0]))return kv[1];return '';}
+function xBtnHTML(name){const h=storeX(name);if(!h)return '';return '<a class="xBtn" href="https://x.com/'+h+'" target="_blank" rel="noopener" onclick="event.stopPropagation()" aria-label="'+esc(name)+'の公式X" title="公式X @'+h+'">X</a>';}
+function xChipHTML(name){const h=storeX(name);if(!h)return '';return '<span class="xBtn" role="link" tabindex="0" aria-label="'+esc(name)+'の公式X" title="公式X @'+h+'" onclick="event.stopPropagation();event.preventDefault();window.open(\'https://x.com/'+h+'\',\'_blank\',\'noopener\')">X</span>';}
 function apprListHTML(it){
  const rows=appraisalsForItem(it);
  if(!rows.length)return '<div class="apprList"><div class="apprHead">お店の査定</div><div class="apprNone">査定はまだ</div></div>';
- return '<div class="apprList"><div class="apprHead">お店の査定（'+new Set(rows.map(r=>r.store)).size+'店）</div>'+rows.map(r=>'<div class="apprRow"><span class="apprStore">'+esc(r.store)+(r.date?' <span class="apprDate">'+esc(fmtDate(r.date))+'の査定</span>':'')+'</span><span class="apprVal">'+yen(r.price)+'</span></div>').join('')+'</div>';
+ return '<div class="apprList"><div class="apprHead">お店の査定（'+new Set(rows.map(r=>r.store)).size+'店）</div>'+rows.map(r=>'<div class="apprRow"><span class="apprStore">'+esc(r.store)+xBtnHTML(r.store)+(r.date?' <span class="apprDate">'+esc(fmtDate(r.date))+'の査定</span>':'')+'</span><span class="apprVal">'+yen(r.price)+'</span></div>').join('')+'</div>';
 }
 function verdictLabel(it){
  const v=String((it&&it.verdict)||'').trim();
@@ -756,7 +763,7 @@ function appraisalsFor(x){
 function cmpHTML(x,unit){
  const rows=appraisalsFor(x);if(!rows.length)return '';
  const best=rows[0].mx;
- const rowHTML=r=>{const d=unit-r.mx;const dtxt=d>0?'<span class="up">売った方が +'+yen(d)+' 高い</span>':d<0?'<span class="down">この店の査定が +'+yen(-d)+' 高い</span>':'<span>売った金額と同じ</span>';const val=r.mn===r.mx?yen(r.mx):yen(r.mn)+'〜'+yen(r.mx);return `<div class="cmpRow"><span class="cmpStore">${esc(r.store)}<span class="meta"> ${esc(fmtDay(r.date))}の査定</span></span><span class="cmpVal">${val}</span><span class="cmpDiff">${dtxt}</span></div>`;};
+ const rowHTML=r=>{const d=unit-r.mx;const dtxt=d>0?'<span class="up">売った方が +'+yen(d)+' 高い</span>':d<0?'<span class="down">この店の査定が +'+yen(-d)+' 高い</span>':'<span>売った金額と同じ</span>';const val=r.mn===r.mx?yen(r.mx):yen(r.mn)+'〜'+yen(r.mx);return `<div class="cmpRow"><span class="cmpStore">${esc(r.store)}${xBtnHTML(r.store)}<span class="meta"> ${esc(fmtDay(r.date))}の査定</span></span><span class="cmpVal">${val}</span><span class="cmpDiff">${dtxt}</span></div>`;};
  return `<details class="cmpBox"><summary>他の店の査定と比べる（${rows.length}店）</summary><div class="cmpRow sold"><span class="cmpStore">実際に売った金額（${esc(x.channel||'売却先未記録')}）</span><span class="cmpVal">${yen(unit)}／1点</span><span class="cmpDiff">${unit>=best?'<span class="badge sell">いちばん高く売れた</span>':''}</span></div>${rows.map(rowHTML).join('')}</details>`;
 }
 function cmpSummaryHTML(x,unit){
@@ -786,7 +793,7 @@ function renderSales(){
  const monthRows=saleRows.filter(x=>String(x.sold_at||'').startsWith(ym));
  salesMonth.textContent='今月（'+(nowD.getMonth()+1)+'月）の売上 '+yen(monthRows.reduce((s,x)=>s+(+x.amount||0),0))+'・'+monthRows.length+'件';
  const visits=groupVisits(saleRows);
- salesByVisit.innerHTML=visits.length?visits.map((v,vi)=>`<details class="visitCard" id="visit-${esc(v.day)}-${esc(v.ch)}"${vi===0?' open':''}><summary class="toggleSum"><span class="visitTop"><span class="visitDate">${esc(fmtDay(v.day))}</span><span class="sumState"></span><span class="chev" aria-hidden="true">▼</span></span><span class="visitStore">${esc(v.ch)}</span><span class="visitBottom"><span class="visitSub">${v.rows.length}件・${v.qty}点${storeAreaOf(v.ch)?' ／ '+esc(storeAreaOf(v.ch)):''}</span><span class="visitAmt">${yen(v.amount)}</span></span></summary><div class="visitBody">${v.rows.slice().sort((a,b)=>(+b.amount||0)-(+a.amount||0)).map(x=>{const u=(+x.quantity||1)?Math.round((+x.amount||0)/(+x.quantity||1)):(+x.amount||0);return `<div class="visitItemWrap"><div class="visitItem">${saleThumbHTML(x,'viThumb')}<span class="viName">${esc(x.item_name||'商品名未記録')}${(+x.quantity||1)>1?' ×'+(+x.quantity||1):''}</span><span class="viAmt">${yen(x.amount)}</span></div>${cmpSummaryHTML(x,u)}</div>`;}).join('')}</div></details>`).join(''):'<p class="note">売却記録はまだありません。</p>';
+ salesByVisit.innerHTML=visits.length?visits.map((v,vi)=>`<details class="visitCard" id="visit-${esc(v.day)}-${esc(v.ch)}"${vi===0?' open':''}><summary class="toggleSum"><span class="visitTop"><span class="visitDate">${esc(fmtDay(v.day))}</span><span class="sumState"></span><span class="chev" aria-hidden="true">▼</span></span><span class="visitStore">${esc(v.ch)}${xChipHTML(v.ch)}</span><span class="visitBottom"><span class="visitSub">${v.rows.length}件・${v.qty}点${storeAreaOf(v.ch)?' ／ '+esc(storeAreaOf(v.ch)):''}</span><span class="visitAmt">${yen(v.amount)}</span></span></summary><div class="visitBody">${v.rows.slice().sort((a,b)=>(+b.amount||0)-(+a.amount||0)).map(x=>{const u=(+x.quantity||1)?Math.round((+x.amount||0)/(+x.quantity||1)):(+x.amount||0);return `<div class="visitItemWrap"><div class="visitItem">${saleThumbHTML(x,'viThumb')}<span class="viName">${esc(x.item_name||'商品名未記録')}${(+x.quantity||1)>1?' ×'+(+x.quantity||1):''}</span><span class="viAmt">${yen(x.amount)}</span></div>${cmpSummaryHTML(x,u)}</div>`;}).join('')}</div></details>`).join(''):'<p class="note">売却記録はまだありません。</p>';
  const byItem=aggregateSales(x=>x.item_name||'商品名未記録',saleRows);
  const itemMeta={};saleRows.forEach(x=>{const k=x.item_name||'商品名未記録';const m=itemMeta[k]||(itemMeta[k]={chs:new Set(),last:'',sample:x,best:null,bestU:-1});m.chs.add(x.channel||'');if(String(x.sold_at||'')>String(m.last))m.last=x.sold_at||'';const u=(+x.quantity||1)?(+x.amount||0)/(+x.quantity||1):(+x.amount||0);if(u>m.bestU){m.best=x;m.bestU=u;}});
  const topItems=byItem.slice(0,30);const itemMax=topItems.length?topItems[0].amount:1;
@@ -797,7 +804,7 @@ function renderSales(){
  NO_SALE_VISITS.forEach(v=>{if(!storeRows.some(r=>r.name===v.name))storeRows.push({name:v.name,area:v.area,sold:false,amount:0,count:0,qty:0,date:v.date,note:v.note});});
  storeRows.sort((a,b)=>String(b.date).localeCompare(String(a.date))||(b.amount||0)-(a.amount||0));
  const soldCnt=storeRows.filter(r=>r.sold).length;
- salesStores.innerHTML=`<div class="storeCountLine"><b>${storeRows.length}店</b> に行きました（売れた ${soldCnt}店 ／ 売らなかった ${storeRows.length-soldCnt}店）</div><div class="storeVisitCard">${storeRows.map(r=>r.sold?`<button type="button" class="storeVisitRow" onclick="jumpToVisit('${esc(r.date)}','${esc(r.name).replace(/'/g,"\\'")}')"><span class="svName">${esc(r.name)}</span>${r.area?`<span class="svArea">${esc(r.area)}</span>`:''}<span class="svDetail">最終 ${esc(fmtDay(r.date))} ／ ${r.count}件・${r.qty}点 <b>${yen(r.amount)}</b></span></button>`:`<div class="storeVisitRow"><span class="svName">${esc(r.name)}</span>${r.area?`<span class="svArea">${esc(r.area)}</span>`:''}<span class="svDetail">${esc(fmtDay(r.date))} ／ <span class="badge nosale">売らなかった</span> ${esc(r.note||'')}</span></div>`).join('')}</div><button class="ghost wideBtn" onclick="switchTab('shops')">お店の一覧・買取表を見る（カードショップ）</button>`;
+ salesStores.innerHTML=`<div class="storeCountLine"><b>${storeRows.length}店</b> に行きました（売れた ${soldCnt}店 ／ 売らなかった ${storeRows.length-soldCnt}店）</div><div class="storeVisitCard">${storeRows.map(r=>r.sold?`<button type="button" class="storeVisitRow" onclick="jumpToVisit('${esc(r.date)}','${esc(r.name).replace(/'/g,"\\'")}')"><span class="svName">${esc(r.name)}</span>${xChipHTML(r.name)}${r.area?`<span class="svArea">${esc(r.area)}</span>`:''}<span class="svDetail">最終 ${esc(fmtDay(r.date))} ／ ${r.count}件・${r.qty}点 <b>${yen(r.amount)}</b></span></button>`:`<div class="storeVisitRow"><span class="svName">${esc(r.name)}</span>${xBtnHTML(r.name)}${r.area?`<span class="svArea">${esc(r.area)}</span>`:''}<span class="svDetail">${esc(fmtDay(r.date))} ／ <span class="badge nosale">売らなかった</span> ${esc(r.note||'')}</span></div>`).join('')}</div><button class="ghost wideBtn" onclick="switchTab('shops')">お店の一覧・買取表を見る（カードショップ）</button>`;
  salesByCat.innerHTML=aggHTML(aggregateSales(x=>saleCategory(x)==='カード'?'シングル（カード）':saleCategory(x)),total);
  salesByChannel.innerHTML=aggHTML(aggregateSales(x=>x.channel||'売却先未記録').map(r=>({...r,name:r.name+(storeAreaOf(r.name)?'（'+storeAreaOf(r.name)+'）':'')})),total);
  const singleSales=saleRows.filter(x=>saleCategory(x)==='カード');
@@ -856,7 +863,7 @@ function renderStores(){
  storeGrid.innerHTML=list.map(st=>{
   const ps=storePrices.filter(p=>p.store_name===st.name);
   const dates=[...new Set(ps.map(p=>p.checked_at).filter(Boolean))].sort().reverse();
-  return `<button class="item store" onclick="showStore('${esc(st.name).replace(/'/g,"\\'")}')"><h3>${esc(st.name)}</h3><div class="meta">${esc(st.area||'')} ${st.station?'／ '+esc(st.station)+'駅':''}</div><div class="meta">買取価格 ${ps.length}件${dates.length?' ／ 最新の買取表 '+esc(dates[0]):' ／ 買取表未登録'}</div></button>`;
+  return `<button class="item store" onclick="showStore('${esc(st.name).replace(/'/g,"\\'")}')"><h3>${esc(st.name)}${xChipHTML(st.name)}</h3><div class="meta">${esc(st.area||'')} ${st.station?'／ '+esc(st.station)+'駅':''}</div><div class="meta">買取価格 ${ps.length}件${dates.length?' ／ 最新の買取表 '+esc(dates[0]):' ／ 買取表未登録'}</div></button>`;
  }).join('')||'<p>該当する店舗がありません。</p>';
 }
 storeQ.oninput=renderStores;
@@ -916,7 +923,7 @@ window.showStore=name=>{
  const today=new Date().toISOString().slice(0,10);
  const memo=/候補店舗|店舗調査|買取価格の登録/.test(st.memo||'')?'':(st.memo||'');
  storeListWrap.classList.add('hidden');storeDetail.classList.remove('hidden');
- storeDetail.innerHTML=`<button class="backBtn" onclick="closeStore();window.scrollTo({top:0})">← 一覧へ戻る</button><div class="storeHead"><h3>${esc(name)}</h3><button class="closeBtn" onclick="closeStore();window.scrollTo({top:0})">✕ 閉じる</button></div><div class="meta">${esc(st.area||'')} ${st.station?'／ '+esc(st.station)+'駅':''} ${esc(memo)}</div>
+ storeDetail.innerHTML=`<button class="backBtn" onclick="closeStore();window.scrollTo({top:0})">← 一覧へ戻る</button><div class="storeHead"><h3>${esc(name)}${xBtnHTML(name)}</h3><button class="closeBtn" onclick="closeStore();window.scrollTo({top:0})">✕ 閉じる</button></div><div class="meta">${esc(st.area||'')} ${st.station?'／ '+esc(st.station)+'駅':''} ${esc(memo)}</div>
  <button id="buyFormToggle" style="width:100%;margin:16px 0;padding:16px;font-size:18px" aria-expanded="false">＋ 買取表を追加</button>
  <form class="card hidden" id="buyForm"><b>買取表を追加</b>
  <label class="note">買取表の日付<input type="date" id="bfDate" value="${today}" required></label>
