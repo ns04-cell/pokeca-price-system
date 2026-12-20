@@ -467,6 +467,7 @@ async function load(){resultCount&&(resultCount.textContent='読み込み中…'
  maybeApplyRepairYodobashiBox();
  maybeApplyBoxImgFix();
  maybeApplyHadouImgFix();
+ maybeApplyYanoguchiExpense();
 }
 function shopRange(it){
  const ps=storePrices.filter(p=>p.item_id===it.id&&p.buy_price!=null).map(p=>p.buy_price);
@@ -2939,6 +2940,62 @@ async function runHadouImgFix(){
   setApplyStatus('ハドウシーカーの写真反映に失敗しました。\n'+(err&&err.message?err.message:String(err))+'\n同じURLをもう一度開くと再試行します。',false);
   return false;
  }
+}
+
+
+// 2026-12-20 電車代（矢野口−立川・253円×2人分＝506円）を出費へ登録するURL。
+// ログイン済みで?apply=yanoguchi-expense-20261220-v2 を開くと実行する。フラグ 'pc-yanoguchi-expense-20261220' は成功時にだけ立てる。
+// 出費は sales へ金額マイナス＋表記で2行（本人分・妻分）入れる（売上とは別表示）。
+// 再実行しても不足分だけ投入し二重記録しない。
+const YANOGUCHI_APPLY_PARAM='yanoguchi-expense-20261220-v2';
+const YANOGUCHI_MARKER='[電車代20261220]';
+const YANOGUCHI_DONE_FLAG='pc-yanoguchi-expense-20261220';
+const YANOGUCHI_ROWS=[[1,'本人分',253],[2,'妻分',253]];
+let yanoguchiApplyStarted=false;
+async function maybeApplyYanoguchiExpense(){
+if(yanoguchiApplyStarted)return;
+if(new URLSearchParams(location.search).get('apply')!==YANOGUCHI_APPLY_PARAM)return;
+if(!user)return;
+if(localStorage.getItem(YANOGUCHI_DONE_FLAG))return;
+yanoguchiApplyStarted=true;
+const ok=await runYanoguchiExpense();
+if(ok)localStorage.setItem(YANOGUCHI_DONE_FLAG,'1');
+}
+async function runYanoguchiExpense(){
+try{
+setApplyStatus('電車代（矢野口−立川）506円を出費に登録しています…');
+if(YANOGUCHI_ROWS.length!==2||YANOGUCHI_ROWS.reduce((a,x)=>a+x[2],0)!==506)throw new Error('電車代データの件数・合計が合いません。');
+const {data:existing,error:selErr}=await sb.from('sales').select('*').eq('sold_at','2026-12-20').ilike('notes','%電車代20261220%');
+if(selErr)throw selErr;
+const have=new Set((existing||[]).map(x=>{const m=String(x.notes||'').match(/電車代20261220-#(\d+)/);return m?+m[1]:null;}).filter(Boolean));
+const rows=YANOGUCHI_ROWS.filter(x=>!have.has(x[0])).map(x=>({
+item_id:null,item_name:'交通費 矢野口駅→立川駅',quantity:1,amount:-x[2],
+channel:'JR南武線（IC）',sold_at:'2026-12-20',receipt_url:null,
+notes:'[出費] 電車代20261220-#'+x[0]+' 矢野口駅→立川駅 '+x[1]+' IC'+x[2]+'円（ポケチョップ立川への移動）',updated_by:user.email
+}));
+if(rows.length){
+const {error}=await sb.from('sales').insert(rows);
+if(error)throw error;
+await sb.from('activity').insert({actor:user.email,action:'出費記録',detail:'電車代 矢野口→立川 253円×2人分（本人・妻）506円 '+YANOGUCHI_MARKER});
+}
+const {data:after,error:afterErr}=await sb.from('sales').select('*').eq('sold_at','2026-12-20').ilike('notes','%電車代20261220%');
+if(afterErr)throw afterErr;
+const marked=(after||[]).filter(x=>/電車代20261220-#\d+/.test(String(x.notes||'')));
+const total=marked.reduce((a,x)=>a+Math.abs(+x.amount||0),0);
+if(marked.length!==2||total!==506)throw new Error('登録後の確認で件数・合計が合いません: '+marked.length+'件・'+yen(total));
+const {data:allSales,error:allErr}=await sb.from('sales').select('amount,item_name,notes');
+if(allErr)throw allErr;
+const expTotal=(allSales||[]).filter(isExpense).reduce((a,x)=>a+expenseAmt(x),0);
+const saleTotal=(allSales||[]).filter(x=>!isExpense(x)).reduce((a,x)=>a+(+x.amount||0),0);
+history.replaceState(null,'',location.pathname+location.hash);
+await load();switchTab('sales');
+const ep=document.getElementById('expensePanel');if(ep)ep.open=true;
+setApplyStatus('登録完了：電車代（矢野口駅→立川駅）253円×2人分・506円を出費に入れました\n出費合計 '+yen(expTotal)+'／売上合計 '+yen(saleTotal)+'／売上−出費 '+yen(saleTotal-expTotal),true);
+return true;
+}catch(err){
+setApplyStatus('電車代の出費登録に失敗しました。\n'+(err&&err.message?err.message:String(err))+'\n同じURLをもう一度開くと、不足分だけ再試行します。',false);
+return false;
+}
 }
 
 init();
