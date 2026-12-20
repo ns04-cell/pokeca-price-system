@@ -141,6 +141,26 @@ p{margin:var(--s2) 0}.note{margin:var(--s3) 0}.tabpage>*:first-child{margin-top:
 .stockBadge{display:inline-flex;align-items:baseline;gap:6px;background:#14532d;color:#fff;border:2px solid #052e16;border-radius:999px;padding:6px 14px;font-weight:800;line-height:1.2;white-space:nowrap}
 .stockBadge small{font-size:14px;font-weight:800}
 .stockBadge b{font-size:24px;line-height:1}
+/* 売上UI/UXブラッシュアップ 2026-12-20：お店ごと（日付つき）と期間サマリー */
+.periodStat b{font-size:19px}
+.visitSection{margin:0 0 var(--s4)}
+.visitHead{font-size:20px;margin:0 0 var(--s2)}
+.visitCard{background:var(--card);border:2px solid #cbd5e1;border-left:8px solid #1d4ed8;border-radius:16px;padding:0 var(--s4);margin:0 0 var(--s3)}
+.visitCard>summary{display:flex;align-items:center;gap:var(--s3);min-height:60px;list-style:none;cursor:pointer}
+.visitCard>summary::-webkit-details-marker{display:none}
+.visitCard[open ]>summary .chev{transform:rotate(180deg)}
+.visitMain{flex:1;min-width:0}
+.visitMain b{font-size:18px}
+.visitSub{color:var(--mut);font-size:14px;font-weight:700}
+.visitAmt{font-weight:800;font-size:21px;color:#9a3412;white-space:nowrap}
+.visitBody{padding:0 0 var(--s4)}
+.visitItem{display:flex;justify-content:space-between;gap:var(--s3);padding:var(--s2) 0;border-bottom:1px solid #e5e7eb;align-items:baseline}
+.visitItem:last-child{border-bottom:0}
+.visitItem .viName{min-width:0;font-weight:700}
+.visitItem .viAmt{font-weight:800;white-space:nowrap}
+.dayHead{display:flex;justify-content:space-between;gap:var(--s3);align-items:baseline;background:#fff7ed;border:2px solid #fed7aa;border-radius:12px;padding:8px 12px;margin:var(--s4) 0 var(--s2);font-weight:800}
+.dayHead:first-child{margin-top:0}
+.dayHead .dayAmt{color:#9a3412;white-space:nowrap}
 .qtyLabel{font-size:17px;font-weight:800}
 .qtyLabel b{font-size:22px;color:#14532d}
 </style></head><body>
@@ -214,6 +234,8 @@ p{margin:var(--s2) 0}.note{margin:var(--s3) 0}.tabpage>*:first-child{margin-top:
 <section class="tabpage" id="tab-sales"><h2>売却記録</h2>
 <div class="stat" style="margin-bottom:12px"><span>売上合計（出費は含みません）</span><b id="salesTotal">¥0</b><span id="salesCount"></span></div>
 <div class="stat expenseStat" style="margin-bottom:16px"><span>購入・出費合計（売上とは別）</span><b id="expenseTotal">¥0</b><span id="expenseCount"></span><div class="netLine" id="netTotal"></div></div>
+<div class="stat periodStat" style="margin-bottom:16px"><span>売上の期間（最初の売却 〜 最新の売却）</span><b id="salesPeriod">―</b><span id="salesMonth"></span></div>
+<div class="visitSection"><h3 class="visitHead">お店ごとの売上（日付つき）</h3><p class="note" style="margin:0 0 var(--s3)">いつ・どのお店で・何点・いくら売れたか。タップすると中身（何が何円で売れたか）が見られます。</p><div id="salesByVisit">読み込み中…</div></div>
 <div class="salesTools">
 <details class="salesPanel" id="salesCatPanel"><summary class="toggleSum"><span class="sumTxt">分類別の売上</span><span class="sumState"></span><span class="chev" aria-hidden="true">▼</span></summary><div class="panelBody" id="salesByCat">読み込み中…</div></details>
 <details class="salesPanel" id="salesChannelPanel"><summary class="toggleSum"><span class="sumTxt">売却先別の売上</span><span class="sumState"></span><span class="chev" aria-hidden="true">▼</span></summary><div class="panelBody" id="salesByChannel">読み込み中…</div></details>
@@ -221,6 +243,7 @@ p{margin:var(--s2) 0}.note{margin:var(--s3) 0}.tabpage>*:first-child{margin-top:
 <details class="salesPanel" id="expensePanel"><summary class="toggleSum"><span class="sumTxt">購入・出費の詳細（売上とは別）</span><span class="sumState"></span><span class="chev" aria-hidden="true">▼</span></summary><div class="panelBody" id="expenseList">読み込み中…</div></details>
 <details class="salesPanel" id="salesPhotoPanel"><summary class="toggleSum"><span class="sumTxt">売却写真だけ見る</span><span class="sumState"></span><span class="chev" aria-hidden="true">▼</span></summary><div class="panelBody" id="salesPhotos">読み込み中…</div></details>
 <details class="salesPanel" id="salesDetailPanel"><summary class="toggleSum"><span class="sumTxt">売却した詳細</span><span class="sumState"></span><span class="chev" aria-hidden="true">▼</span></summary><div class="panelBody">
+<input id="salesSearch" class="salesFilter" type="search" placeholder="カード名で探す（例：リザードン）" aria-label="カード名で探す">
 <select id="salesCatFilter" class="salesFilter" aria-label="分類で絞り込み"><option value="">すべての分類</option><option>BOX</option><option>カード</option><option>PSA</option><option>デッキ</option><option>その他</option></select>
 <div id="salesList" class="note">読み込み中…</div></div></details>
 </div></section>
@@ -347,6 +370,7 @@ async function load(){resultCount&&(resultCount.textContent='読み込み中…'
  maybeApplyHbReceipt();
  maybeApplyHb2Receipt();
  maybeApplyBtSale();
+ maybeApplyPcSale();
  maybeApplyKfixChannel();
  maybeApplyKfixChannelV3();
  maybeApplyRepairYodobashiBox();
@@ -585,6 +609,21 @@ function aggregateSales(keyFn,rows){
  });
  return [...m.values()].sort((a,b)=>b.amount-a.amount);
 }
+function displaySaleNotes(x){
+ // 家族向け表示用：内部マーカー（[○○売却20261219]等）と内部文言を取り除く
+ let n=String(x.notes||'');
+ n=n.replace(/\[[^\]]*\]/g,'');
+ n=n.replace(/伝票写真は後日登録|伝票写真は未登録|レシート写真は後日登録|レシート写真は未登録/g,'');
+ n=n.replace(/\s*／\s*/g,'／').replace(/／{2,}/g,'／').replace(/^／+|／+$/g,'').trim();
+ return n;
+}
+function fmtDay(d){if(!d)return '日付未記録';const p=String(d).split('-');return p.length===3?(+p[1])+'月'+(+p[2])+'日':String(d);}
+function fmtDayFull(d){if(!d)return '日付未記録';const p=String(d).split('-');return p.length===3?p[0]+'年'+(+p[1])+'月'+(+p[2])+'日':String(d);}
+function groupVisits(rows){
+ const m=new Map();
+ rows.forEach(x=>{const k=(x.sold_at||'日付未記録')+'|'+(x.channel||'売却先未記録');const v=m.get(k)||{day:x.sold_at||'',ch:x.channel||'売却先未記録',rows:[],amount:0,qty:0};v.rows.push(x);v.amount+=+x.amount||0;v.qty+=+x.quantity||1;m.set(k,v);});
+ return [...m.values()].sort((a,b)=>String(b.day).localeCompare(String(a.day))||b.amount-a.amount);
+}
 function renderSales(){
  const saleRows=sales.filter(x=>!isExpense(x));
  const expenseRows=sales.filter(isExpense);
@@ -594,6 +633,13 @@ function renderSales(){
  salesTotal.textContent=yen(total);salesCount.textContent=saleRows.length+'件・'+qty+'点';
  expenseTotal.textContent=yen(expTotal);expenseCount.textContent=expenseRows.length+'件';
  netTotal.textContent='売上 − 出費 = '+yen(total-expTotal);
+ const days=[...new Set(saleRows.map(x=>x.sold_at).filter(Boolean))].sort();
+ salesPeriod.textContent=days.length?fmtDayFull(days[0])+' 〜 '+fmtDayFull(days[days.length-1]):'まだありません';
+ const nowD=new Date();const ym=nowD.getFullYear()+'-'+String(nowD.getMonth()+1).padStart(2,'0');
+ const monthRows=saleRows.filter(x=>String(x.sold_at||'').startsWith(ym));
+ salesMonth.textContent='今月（'+(nowD.getMonth()+1)+'月）の売上 '+yen(monthRows.reduce((s,x)=>s+(+x.amount||0),0))+'・'+monthRows.length+'件';
+ const visits=groupVisits(saleRows);
+ salesByVisit.innerHTML=visits.length?visits.map((v,vi)=>`<details class="visitCard"${vi===0?' open':''}><summary class="toggleSum"><span class="visitMain"><b>${esc(fmtDay(v.day))}　${esc(v.ch)}</b><br><span class="visitSub">${v.rows.length}件・${v.qty}点</span></span><span class="visitAmt">${yen(v.amount)}</span><span class="sumState"></span><span class="chev" aria-hidden="true">▼</span></summary><div class="visitBody">${v.rows.slice().sort((a,b)=>(+b.amount||0)-(+a.amount||0)).map(x=>`<div class="visitItem"><span class="viName">${esc(x.item_name||'商品名未記録')}${(+x.quantity||1)>1?' ×'+(+x.quantity||1):''}</span><span class="viAmt">${yen(x.amount)}</span></div>`).join('')}</div></details>`).join(''):'<p class="note">売却記録はまだありません。</p>';
  salesByCat.innerHTML=aggHTML(aggregateSales(x=>saleCategory(x)==='カード'?'シングル（カード）':saleCategory(x)),total);
  salesByChannel.innerHTML=aggHTML(aggregateSales(x=>x.channel||'売却先未記録'),total);
  const singleSales=saleRows.filter(x=>saleCategory(x)==='カード');
@@ -604,14 +650,20 @@ function renderSales(){
  const photos=saleRows.filter(x=>x.receipt_url);
  salesPhotos.innerHTML=photos.length?'<div class="photoGrid">'+photos.map(x=>`<figure><img src="${esc(x.receipt_url)}" alt="売却写真" loading="lazy" onclick="showPhoto(this.src)"><figcaption>${esc(x.sold_at||'')} ${esc(x.channel||'')}<br>${esc(x.item_name||'')} ${yen(x.amount)}</figcaption></figure>`).join('')+'</div>':'<p class="note">売却写真はまだありません。</p>';
  const f=document.getElementById('salesCatFilter')?.value||'';
- const list=f?saleRows.filter(x=>saleCategory(x)===f):saleRows;
- salesList.innerHTML=list.length?list.map(x=>{
+ const qv=(document.getElementById('salesSearch')?.value||'').trim().toLowerCase();
+ let list=saleRows;
+ if(f)list=list.filter(x=>saleCategory(x)===f);
+ if(qv)list=list.filter(x=>String(x.item_name||'').toLowerCase().includes(qv));
+ const saleRowHTML=x=>{
   const q=+x.quantity||1;const unit=q?Math.round((+x.amount||0)/q):(+x.amount||0);
-  return `<div class="saleDetail"><div class="saleTop"><b>${esc(x.item_name||'商品名未記録')}</b><span class="saleAmt">${yen(x.amount)}</span></div><div class="meta"><span class="badge">${esc(saleCategory(x)==='カード'?'シングル':saleCategory(x))}</span> ${esc(x.sold_at||'日付未記録')} ／ ${esc(x.channel||'売却先未記録')} ／ ${q}個 ／ 単価 ${yen(unit)}${x.notes?' ／ '+esc(x.notes):''}</div>${x.receipt_url?`<img src="${esc(x.receipt_url)}" alt="レシート" loading="lazy" onclick="showPhoto(this.src)" style="width:72px;height:72px;object-fit:cover;border-radius:10px;border:2px solid #94a3b8;cursor:pointer;margin-top:8px"><div class="meta">レシート写真（タップで拡大）</div>`:''}</div>`;
- }).join(''):(saleRows.length?'この分類の売却記録はありません。':'売却記録はまだありません。');
+  const dn=displaySaleNotes(x);
+  return `<div class="saleDetail"><div class="saleTop"><b>${esc(x.item_name||'商品名未記録')}</b><span class="saleAmt">${yen(x.amount)}</span></div><div class="meta"><span class="badge">${esc(saleCategory(x)==='カード'?'シングル':saleCategory(x))}</span> ${esc(x.sold_at||'日付未記録')} ／ ${esc(x.channel||'売却先未記録')} ／ ${q}個 ／ 単価 ${yen(unit)}${dn?' ／ '+esc(dn):''}</div>${x.receipt_url?`<img src="${esc(x.receipt_url)}" alt="レシート" loading="lazy" onclick="showPhoto(this.src)" style="width:72px;height:72px;object-fit:cover;border-radius:10px;border:2px solid #94a3b8;cursor:pointer;margin-top:8px"><div class="meta">レシート写真（タップで拡大）</div>`:''}</div>`;
+ };
+ salesList.innerHTML=list.length?groupVisits(list).map(g=>`<div class="dayHead"><span>${esc(fmtDay(g.day))}　${esc(g.ch)}</span><span class="dayAmt">${g.qty}点 ${yen(g.amount)}</span></div>`+g.rows.map(saleRowHTML).join('')).join(''):(saleRows.length?'条件に合う売却記録はありません。':'売却記録はまだありません。');
  expenseList.innerHTML=expenseRows.length?expenseRows.map(x=>`<div class="saleDetail"><div class="saleTop"><b>${esc(expenseName(x))}</b><span class="saleAmt expenseAmt">−${yen(expenseAmt(x))}</span></div><div class="meta"><span class="badge">出費</span> ${esc(x.sold_at||'日付未記録')} ／ ${esc(x.channel||'購入先未記録')}</div>${x.receipt_url?`<img src="${esc(x.receipt_url)}" alt="出費レシート" loading="lazy" onclick="showPhoto(this.src)" style="width:72px;height:72px;object-fit:cover;border-radius:10px;border:2px solid #94a3b8;cursor:pointer;margin-top:8px"><div class="meta">レシート写真（タップで拡大）</div>`:''}</div>`).join(''):'<p class="note">購入・出費の記録はまだありません。</p>';
 }
 document.getElementById('salesCatFilter').onchange=renderSales;
+document.getElementById('salesSearch').oninput=renderSales;
 window.showPhoto=src=>{photoModalImg.src=src;photoModal.classList.remove('hidden');};
 photoModalClose.onclick=()=>photoModal.classList.add('hidden');
 photoModal.onclick=e=>{if(e.target===photoModal)photoModal.classList.add('hidden');};
@@ -2467,6 +2519,145 @@ async function runRepairYodobashiBox(){
   return true;
  }catch(err){
   setApplyStatus('重複の修復に失敗しました。\n'+(err&&err.message?err.message:String(err))+'\n同じURLをもう一度開くと、残りの分だけ再試行します。',false);
+  return false;
+ }
+}
+
+
+// 2026-12-20 ポケチョップ立川 売却7点・98,800円の反映用URL（v2）。
+// ログイン済みで ?apply=pokechop-sale-20261220-v2 を開くと実行する。
+// 1回限りフラグは localStorage の 'pc-apply-20261220' を使い、ログイン済みのときだけ判定し、
+// 反映が成功したときにだけ立てる（未ログインで開いてもフラグは消費されない）。
+// 売却は1点ごとの個別金額で sales へ7行、在庫は名前＋型番（BOXは名前＋状態）で照合して売却分だけ差し引く。
+// 処理本体はマーカーで不足分だけ投入する冪等実装で、再実行しても二重記録しない。
+// レシート写真は公開コードに埋め込まない（写真は receipts_20261220_pokechop に保管済み）。
+const PC_APPLY_PARAM='pokechop-sale-20261220-v2';
+const PC_MARKER='[ポケチョップ立川売却20261220]';
+const PC_DONE_FLAG='pc-apply-20261220';
+const PC_SALES=[["バトルパートナーズ BOX", "バトルパートナーズ", "SV9", "未開封・シュリンクあり", 9000, "BOX"], ["バトルパートナーズ BOX", "バトルパートナーズ", "SV9", "未開封・シュリンクあり", 9000, "BOX"], ["バトルパートナーズ BOX", "バトルパートナーズ", "SV9", "未開封・シュリンクあり", 9000, "BOX"], ["ロケット団の栄光 BOX", "ロケット団の栄光", "SV10", "未開封・シュリンクあり", 19000, "BOX"], ["Pokémon GO BOX", "Pokémon GO", "S10b", "未開封・シュリンクあり", 15000, "BOX"], ["リザードンex SAR", "リザードンex", "SV2a 201/165", "状態A", 33000, "カード"], ["セレビィ&フシギバナGX HR", "セレビィ&フシギバナGX", "SM9 110/095", "状態A", 4800, "カード"]];
+let pcApplyStarted=false;
+async function maybeApplyPcSale(){
+ if(pcApplyStarted)return;
+ if(new URLSearchParams(location.search).get('apply')!==PC_APPLY_PARAM)return;
+ if(!user)return;
+ if(localStorage.getItem(PC_DONE_FLAG))return;
+ pcApplyStarted=true;
+ const ok=await runPcSaleApply();
+ if(ok)localStorage.setItem(PC_DONE_FLAG,'1');
+}
+async function runPcSaleApply(){
+ try{
+  setApplyStatus('ポケチョップ立川 売却7点・98,800円を反映しています…');
+  if(PC_SALES.length!==7||PC_SALES.reduce((a,x)=>a+x[4],0)!==98800)throw new Error('売却データの件数・合計が合いません。');
+  const [{data:allItems,error:itemErr},{data:existingSales,error:saleErr}]=await Promise.all([
+   sb.from('items').select('*'),
+   sb.from('sales').select('*').eq('channel','ポケチョップ立川').eq('sold_at','2026-12-20')
+  ]);
+  if(itemErr)throw itemErr;if(saleErr)throw saleErr;
+  const numPart=c=>{const m=String(c||'').match(/(\d+)\/(\d+)\s*$/);return m?(+m[1])+'/'+(+m[2]):'';};
+  const matchItem=(matchName,code,condition)=>{
+   const byName=(allItems||[]).filter(it=>it.name===matchName);
+   if(code){
+    const exact=byName.filter(it=>normCardCode(it.code)===normCardCode(code));
+    if(exact.length===1)return exact[0];
+    const byNum=byName.filter(it=>numPart(it.code)===numPart(code));
+    if(byNum.length===1)return byNum[0];
+   }
+   if(condition){
+    const byCond=byName.filter(it=>String(it.condition||'')===condition);
+    if(byCond.length===1)return byCond[0];
+    if(byCond.length>1){
+     const stocked=byCond.filter(it=>(+it.quantity||0)>0);
+     if(stocked.length===1)return stocked[0];
+     return byCond[0];
+    }
+   }
+   if(code){
+    const byCode=(allItems||[]).filter(it=>normCardCode(it.code)===normCardCode(code));
+    if(byCode.length===1)return byCode[0];
+   }
+   if(byName.length===1)return byName[0];
+   if(byName.length>1){
+    const stocked=byName.filter(it=>(+it.quantity||0)>0);
+    if(stocked.length===1)return stocked[0];
+    return byName[0];
+   }
+   return null;
+  };
+  const warnings=[];
+  const matched=[];
+  for(const x of PC_SALES){
+   let item=matchItem(x[1],x[2],x[3]);
+   if(!item){
+    const {data:ins,error:insErr}=await sb.from('items').insert({name:x[1],code:x[2]||'',quantity:1,category:x[5]||'その他',condition:x[3]||'',notes:'在庫未登録のため売却時に追加 '+PC_MARKER,updated_by:user.email}).select('*').single();
+    if(insErr)throw insErr;
+    item=ins;allItems.push(item);
+    warnings.push(x[0]+'は在庫未登録だったため追加してから差し引きました。');
+   }
+   matched.push({item_name:x[0],match_name:x[1],code:x[2],condition:x[3],amount:x[4],item});
+  }
+  const key=x=>x.item_name+'|'+(+x.amount||0);
+  const expected=new Map();matched.forEach(x=>expected.set(key(x),(expected.get(key(x))||0)+1));
+  const marked=(existingSales||[]).filter(x=>String(x.notes||'').includes(PC_MARKER));
+  const unmarkedSame=(existingSales||[]).filter(x=>!String(x.notes||'').includes(PC_MARKER)&&expected.has(key(x)));
+  if(unmarkedSame.length)throw new Error('同じ売却らしき記録が既に'+unmarkedSame.length+'件あります。二重投入を避けるため中止しました。');
+  const have=new Map();marked.forEach(x=>have.set(key(x),(have.get(key(x))||0)+1));
+  for(const [k,n] of have){if(n>(expected.get(k)||0))throw new Error('反映済み記録が想定より多いため中止しました: '+k);}
+  const missing=[];const seen=new Map();
+  for(const sale of matched){
+   const k=key(sale),n=(seen.get(k)||0)+1;seen.set(k,n);
+   if(n>(have.get(k)||0))missing.push(sale);
+  }
+  let changed=false;
+  for(const sale of missing){
+   const {error}=await sb.from('sales').insert({
+    item_id:sale.item?sale.item.id:null,item_name:sale.item_name,quantity:1,amount:sale.amount,
+    channel:'ポケチョップ立川',sold_at:'2026-12-20',receipt_url:null,
+    notes:PC_MARKER+' 型番:'+sale.code+'／状態:'+sale.condition+'／レシート写真は後日登録',updated_by:user.email
+   });
+   if(error)throw error;
+   changed=true;
+  }
+  const groups=new Map();
+  missing.forEach(sale=>{if(!sale.item)return;const g=groups.get(sale.item.id)||{item:sale.item,sold:0};g.sold++;groups.set(sale.item.id,g);});
+  for(const g of groups.values()){
+   let current=+g.item.quantity||0;
+   if(current<g.sold){
+    warnings.push(g.item.name+'の在庫が売却数より少ない（現在'+current+'・売却'+g.sold+'）ため、不足分を在庫追加してから差し引きました。');
+    current=g.sold;
+   }
+   const finalQty=current-g.sold;
+   const {error}=await sb.from('items').update({quantity:finalQty,updated_by:user.email,updated_at:new Date().toISOString()}).eq('id',g.item.id);
+   if(error)throw error;
+   g.item.quantity=finalQty;changed=true;
+  }
+  const {data:foundStore}=await sb.from('stores').select('name').eq('name','ポケチョップ立川').limit(1);
+  if(!foundStore||!foundStore.length)await sb.from('stores').insert({name:'ポケチョップ立川',area:'立川',station:'立川',memo:'2026-12-20 売却7点',updated_by:user.email});
+  const [{data:batch,error:batchErr},{data:itemsAfter,error:itemsAfterErr},{data:salesAfter,error:salesAfterErr},{data:logs,error:logErr}]=await Promise.all([
+   sb.from('sales').select('*').eq('channel','ポケチョップ立川').eq('sold_at','2026-12-20'),
+   sb.from('items').select('quantity'),
+   sb.from('sales').select('amount,item_name,notes'),
+   sb.from('activity').select('id').eq('action','売却記録').ilike('detail','%'+PC_MARKER+'%').limit(1)
+  ]);
+  if(batchErr)throw batchErr;if(itemsAfterErr)throw itemsAfterErr;if(salesAfterErr)throw salesAfterErr;if(logErr)throw logErr;
+  const batchMarked=(batch||[]).filter(x=>String(x.notes||'').includes(PC_MARKER));
+  const batchTotal=batchMarked.reduce((a,x)=>a+(+x.amount||0),0);
+  if(batchMarked.length!==7||batchTotal!==98800)throw new Error('反映後の確認で売却の件数・合計が合いません: '+batchMarked.length+'件・'+yen(batchTotal));
+  if(changed&&!(logs||[]).length){
+   const {error}=await sb.from('activity').insert({actor:user.email,action:'売却記録',detail:'ポケチョップ立川 売却 7点 98,800円 '+PC_MARKER+'／レシート写真は後日登録'});
+   if(error)throw error;
+  }
+  const stock=(itemsAfter||[]).reduce((a,x)=>a+(+x.quantity||0),0);
+  const saleRows=(salesAfter||[]).filter(x=>!isExpense(x));
+  const expRows=(salesAfter||[]).filter(isExpense);
+  const salesTotalAfter=saleRows.reduce((a,x)=>a+(+x.amount||0),0);
+  const expTotalAfter=expRows.reduce((a,x)=>a+expenseAmt(x),0);
+  history.replaceState(null,'',location.pathname+location.hash);
+  await load();switchTab('sales');
+  setApplyStatus('反映完了：ポケチョップ立川 売却7点・98,800円\n売上合計 '+yen(salesTotalAfter)+'（'+saleRows.length+'件）／出費合計 '+yen(expTotalAfter)+'／売上−出費 '+yen(salesTotalAfter-expTotalAfter)+'／在庫 '+stock.toLocaleString()+'点\nレシート写真は未登録です。'+(warnings.length?'\n注意：'+warnings.join('\n'):''),true);
+  return true;
+ }catch(err){
+  setApplyStatus('ポケチョップ立川売却の反映に失敗しました。\n'+(err&&err.message?err.message:String(err))+'\n同じURLをもう一度開くと、不足分だけ再試行します。',false);
   return false;
  }
 }
