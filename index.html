@@ -203,6 +203,16 @@ h1{font-size:clamp(19px,5.6vw,23px)}
 .cmpRow{display:flex;flex-wrap:wrap;gap:2px var(--s3);align-items:baseline;padding:var(--s2) 0;border-bottom:1px solid #e5e7eb}
 .cmpRow:last-child{border-bottom:0}
 .cmpRow.sold{background:#fff7ed;font-weight:800}
+.btnFilter{display:flex;flex-wrap:wrap;gap:var(--s2);margin:0 0 var(--s3)}
+.auxLabel{display:block;font-size:13px;color:#64748b;margin:0 0 4px;font-weight:700}
+.cmpSummary{margin-top:6px;font-size:14px;line-height:1.5;background:#fff7ed;border:1px solid #fed7aa;border-radius:10px;padding:6px 10px}
+.cmpSummary b{color:#9a3412}
+.saleAmt{font-size:clamp(19px,5.5vw,22px)}
+.cardOnlyChip{display:inline-flex;align-items:center;gap:8px;margin:0 0 var(--s3)}
+.chipClear{min-height:36px;padding:2px 12px;border-radius:999px;font-size:13px;width:auto}
+.visitItemWrap{padding:var(--s2) 0;border-bottom:1px solid #e5e7eb}
+.visitItemWrap .visitItem{border-bottom:0;padding:0}
+.visitItemWrap .cmpSummary{margin-top:4px}
 .cmpStore{flex:1;min-width:0;font-weight:700}
 .cmpVal{font-weight:800;white-space:nowrap}
 .cmpDiff{flex:1 1 100%;font-size:14px;font-weight:700}
@@ -247,15 +257,15 @@ button.storeVisitRow{cursor:pointer}
 <button onclick="switchTab('price')">¥ 価格比較</button>
 </nav>
 <section class="tabpage active" id="tab-inventory">
-<div class="controls">
-<input id="q" placeholder="検索" aria-label="検索">
-<select id="cat"><option value="">カテゴリ</option><option>BOX</option><option>カード</option><option>PSA</option><option>デッキ</option></select>
-<select id="psa"><option value="">PSA/通常</option><option value="psa">PSAのみ</option><option value="raw">通常のみ</option></select>
-<select id="sort"><option value="diff">並び替え：価格差順</option><option value="mercari">メルカリ価格順</option><option value="shop">ショップ価格順</option><option value="qty">数量順</option><option value="name">名前順</option></select>
+<div class="controls" style="grid-template-columns:1fr">
+<div><label class="auxLabel" for="q">名前で探すときは（補助）</label><input id="q" placeholder="名前で探す（補助）" aria-label="名前で探す（補助）"></div>
 </div>
+<div class="hidden" aria-hidden="true"><select id="cat"><option value="">カテゴリ</option><option>BOX</option><option>カード</option><option>PSA</option><option>デッキ</option></select><select id="psa"><option value="">PSA/通常</option><option value="psa">PSAのみ</option><option value="raw">通常のみ</option></select><select id="sort"><option value="diff">並び替え：価格差順</option><option value="mercari">メルカリ価格順</option><option value="shop">ショップ価格順</option><option value="qty">数量順</option><option value="name">名前順</option></select></div>
 <div class="stats" id="stats"></div>
 <div class="row" id="chips" role="group" aria-label="絞り込み">
-<button class="ghost chip" data-chip="BOX">BOX</button><button class="ghost chip" data-chip="カード">シングル</button><button class="ghost chip" data-chip="PSA">PSA</button><button class="ghost chip" data-chip="sell">売り時</button><button class="ghost chip" id="showAllBtn">すべて</button></div>
+<button class="ghost chip" data-chip="BOX">BOX</button><button class="ghost chip" data-chip="カード">シングル</button><button class="ghost chip" data-chip="PSA">PSA</button><button class="ghost chip" data-chip="デッキ">デッキ</button><button class="ghost chip" data-chip="sell">売り時</button><button class="ghost chip" id="showAllBtn">すべて</button></div>
+<div class="row" id="psaChips" role="group" aria-label="PSAと通常の絞り込み"><button class="ghost chip on" data-psaset="">PSA・通常 両方</button><button class="ghost chip" data-psaset="psa">PSAのみ</button><button class="ghost chip" data-psaset="raw">通常のみ</button></div>
+<div class="row" id="sortChips" role="group" aria-label="並び替え"><button class="ghost chip on" data-sortset="diff">価格差順</button><button class="ghost chip" data-sortset="mercari">メルカリ価格順</button><button class="ghost chip" data-sortset="shop">買取価格順</button><button class="ghost chip" data-sortset="qty">数量順</button><button class="ghost chip" data-sortset="name">名前順</button></div>
 <div class="row subChips hidden" id="subChips" role="group" aria-label="シングルの分類・レアリティ"></div>
 <p class="note" id="resultCount" role="status"></p>
 <div class="row"><button class="ghost" id="addBtn" aria-expanded="false">＋ カード・アイテムを追加</button></div>
@@ -271,7 +281,6 @@ button.storeVisitRow{cursor:pointer}
 <div class="grid" id="grid"></div>
 </section>
 <section class="tabpage" id="tab-price"><h2>価格比較</h2>
-<input id="q2" placeholder="検索" aria-label="価格を検索" style="width:100%">
 <div class="genres" id="pchips" role="group" aria-label="ジャンル">
 <button class="genre" data-pchip="BOX"><b>BOX</b><span data-count="BOX"></span></button>
 <button class="genre" data-pchip="カード"><b>シングル</b><span data-count="カード"></span></button>
@@ -281,12 +290,13 @@ button.storeVisitRow{cursor:pointer}
 <button class="genre on" data-pchip=""><b>すべて</b><span data-count=""></span></button></div>
 <div class="row subChips hidden" id="priceSubChips" role="group" aria-label="シングルの分類・レアリティ"></div>
 <p class="note" id="priceCount" role="status"></p>
+<label class="auxLabel" for="q2">名前で探すときは（補助）</label><input id="q2" placeholder="名前で探す（補助）" aria-label="名前で探す（補助）" style="width:100%;margin:0 0 var(--s3)">
 <div id="priceGrid"></div></section>
 <section class="tabpage" id="tab-shops"><div id="storeListWrap"><h2>カードショップ</h2>
 
 <div class="row" id="areaChips" role="group" aria-label="場所で絞り込み"></div>
 <p class="note" id="storeCount" role="status"></p>
-<input id="storeQ" placeholder="店舗検索（店名・エリア・駅）" style="width:100%">
+<label class="auxLabel" for="storeQ">店名で探すときは（補助）</label><input id="storeQ" placeholder="店名で探す（補助）" style="width:100%">
 <button id="storeFormToggle" style="width:100%;margin:16px 0;padding:16px;font-size:18px" aria-expanded="false">＋ カードショップを登録</button>
 <form class="card hidden" id="storeForm"><b style="font-size:20px">＋ カードショップを登録する</b>
 <p class="hint" style="margin:0">店名だけでOK</p>
@@ -311,9 +321,14 @@ button.storeVisitRow{cursor:pointer}
 <details class="salesPanel" id="expensePanel"><summary class="toggleSum"><span class="sumTxt">購入・出費の詳細（売上とは別）</span><span class="sumState"></span><span class="chev" aria-hidden="true">▼</span></summary><div class="panelBody" id="expenseList">読み込み中…</div></details>
 <details class="salesPanel" id="salesPhotoPanel"><summary class="toggleSum"><span class="sumTxt">レシート・伝票の写真</span><span class="sumState"></span><span class="chev" aria-hidden="true">▼</span></summary><div class="panelBody" id="salesPhotos">読み込み中…</div></details>
 <details class="salesPanel" id="salesDetailPanel"><summary class="toggleSum"><span class="sumTxt">売ったもの詳細（1件ずつ）</span><span class="sumState"></span><span class="chev" aria-hidden="true">▼</span></summary><div class="panelBody">
-<input id="salesSearch" class="salesFilter" type="search" placeholder="カード名・店名・型番で探す（例：リザードン）" aria-label="カード名で探す">
-<select id="salesCatFilter" class="salesFilter" aria-label="分類で絞り込み"><option value="">すべての分類</option><option>BOX</option><option>カード</option><option>PSA</option><option>デッキ</option><option>その他</option></select>
-<p class="note" style="margin:0 0 var(--s3)">各カードの「他の店の査定と比べる」で、他のお店の査定額と実際に売った金額を比べられます。どの店でも基本的に全部のカードを査定してもらっています（アメニティードリーム吉祥寺は一部のカードのみ）。府中の査定額は30%UP込みの受取額です。</p><div id="salesList" class="note">読み込み中…</div></div></details>
+<div class="btnFilter" id="salesStoreChips" role="group" aria-label="お店で絞り込み"></div>
+<div class="btnFilter" id="salesCatChips" role="group" aria-label="種類で絞り込み"><button class="ghost chip on" data-scat="">すべての種類</button><button class="ghost chip" data-scat="BOX">BOX</button><button class="ghost chip" data-scat="カード">シングル</button><button class="ghost chip" data-scat="PSA">PSA</button><button class="ghost chip" data-scat="デッキ">デッキ</button><button class="ghost chip" data-scat="その他">その他</button></div>
+<div class="btnFilter" id="salesSortChips" role="group" aria-label="並び替え"><button class="ghost chip on" data-ssort="new">新しい順</button><button class="ghost chip" data-ssort="amount">金額が高い順</button></div>
+<div id="salesCardChip"></div>
+<p class="note" style="margin:0 0 var(--s3)">上のボタンで絞り込めます。各カードには売った金額と、他のお店のいちばん高い査定を並べて表示しています（「他の店の査定と比べる」を開くと全店分が見られます）。どの店でも基本的に全部のカードを査定してもらっています（アメニティードリーム吉祥寺は一部のカードのみ）。府中の査定額は30%UP込みの受取額です。</p>
+<label class="auxLabel" for="salesSearch">名前で探すときは（補助）</label>
+<input id="salesSearch" class="salesFilter" type="search" placeholder="名前で探す（補助）" aria-label="名前で探す（補助）">
+<div id="salesList" class="note">読み込み中…</div></div></details>
 </div></section>
 <div id="photoModal" class="hidden" style="position:fixed;inset:0;background:#000d;z-index:80;display:flex;align-items:center;justify-content:center;padding:16px"><img id="photoModalImg" style="max-width:100%;max-height:90vh;border-radius:12px" alt="写真（タップで閉じる）"><button id="photoModalClose" style="position:absolute;top:16px;right:16px">閉じる</button></div>
 <section class="tabpage" id="tab-history"><h2>更新履歴</h2><div id="activity" class="note"></div></section>
@@ -443,6 +458,7 @@ async function load(){resultCount&&(resultCount.textContent='読み込み中…'
  maybeApplyKfixChannelV3();
  maybeApplyRepairYodobashiBox();
  maybeApplyBoxImgFix();
+ maybeApplyHadouImgFix();
 }
 function shopRange(it){
  const ps=storePrices.filter(p=>p.item_id===it.id&&p.buy_price!=null).map(p=>p.buy_price);
@@ -682,6 +698,7 @@ function displaySaleNotes(x){
  // 家族向け表示用：内部マーカー（[○○売却20261219]等）と内部文言を取り除く
  let n=String(x.notes||'');
  n=n.replace(/\[[^\]]*\]/g,'');
+ n=n.replace(/型番[:：]?[^／]*/g,'');
  n=n.replace(/伝票写真は後日登録|伝票写真は未登録|レシート写真は後日登録|レシート写真は未登録/g,'');
  n=n.replace(/\s*／\s*/g,'／').replace(/／{2,}/g,'／').replace(/^／+|／+$/g,'').trim();
  return n;
@@ -697,6 +714,7 @@ function groupVisits(rows){
 // ===== 第2次ブラッシュアップ 2026-12-20：査定比較・写真・行ったお店・動線 =====
 // 記録ファイルから抽出した他店の実査定（表示専用）。[店名, 日付, カード名, 型番, 単価]
 const APPRAISAL_EXTRA=[["バトロコ吉祥寺","2026-12-19","ルチアのアピール SAR","091/064",14000],["バトロコ吉祥寺","2026-12-19","ミミッキュV CSR","233/184",5500],["バトロコ吉祥寺","2026-12-19","ラティアスex SAR","087/064",16000],["バトロコ吉祥寺","2026-12-19","ロケット団のファイヤーex SAR","124/098",13000],["バトロコ吉祥寺","2026-12-19","メガジガルデex SAR","113/080",1700],["バトロコ吉祥寺","2026-12-19","Nの筋書き SAR","173/086",4000],["バトロコ吉祥寺","2026-12-19","ヒビキの冒険 SAR","089/063",4000],["バトロコ吉祥寺","2026-12-19","ナンジャモ SR","091/071",3300],["バトロコ吉祥寺","2026-12-19","アセロラの予感 SR","255/184",3700],["バトロコ吉祥寺","2026-12-19","化石研究員 SR","101/096",2500],["バトロコ吉祥寺","2026-12-19","セレビィ&フシギバナGX HR","110/095",3000],["バトロコ吉祥寺","2026-12-19","ヒビキの冒険 SAR","089/063",3000],["バトロコ吉祥寺","2026-12-19","シロナの覇気 SAR","239/172",2300],["バトロコ吉祥寺","2026-12-19","マツバの確信 SAR","097/071",3800],["バトロコ吉祥寺","2026-12-19","シャワーズex SAR","205/187",3500],["バトロコ吉祥寺","2026-12-19","ゲッコウガex SAR","090/066",15000],["バトロコ吉祥寺","2026-12-19","リーリエのピッピex SAR","126/100",9000],["バトロコ吉祥寺","2026-12-19","メガガルーラex SAR","089/063",1700],["バトロコ吉祥寺","2026-12-19","リーリエのピッピex（SAR仕様） SAR仕様","765/742",17000],["バトロコ吉祥寺","2026-12-19","リザードンex SAR","201/165",30000],["バトロコ吉祥寺","2026-12-19","フシギバナex SAR","200/165",8000],["バトロコ吉祥寺","2026-12-19","メガゲンガーex SAR","240/193",17000],["バトロコ吉祥寺","2026-12-19","ゲンガー&ミミッキュGX SR","102/095",20000],["バトロコ吉祥寺","2026-12-19","セレビィ&フシギバナGX SR","096/095",1300],["バトロコ吉祥寺","2026-12-19","メガヤミラミ&バンギラスGX SR","102/094",20000],["バトロコ吉祥寺","2026-12-19","マーシャドー&カイリキーGX SR［SA］","101/095",10000],["バトロコ吉祥寺","2026-12-19","トゲピー&ピィ&ププリンGX SR","186/173",30000],["バトロコ吉祥寺","2026-12-19","コイキング&ホエルオーGX SR［SA］","099/095",70000],["バトロコ吉祥寺","2026-12-19","シロナ&カトレア SR","106/095",7500],["バトロコ吉祥寺","2026-12-19","ピカチュウ&ゼクロムGX HR","112/095",7500],["バトロコ吉祥寺","2026-12-19","ベルのまごころ SAR","097/071",2000],["バトロコ吉祥寺","2026-12-19","エリカの招待 SAR","206/165",3000],["バトロコ吉祥寺","2026-12-19","デデンネGX SR［SA］","175/173",8000],["バトロコ吉祥寺","2026-12-19","ミュウex UR","208/165",3000],["バトロコ吉祥寺","2026-12-19","トゲピー&ピィ&ププリンGX HR","218/173",6000],["バトロコ吉祥寺","2026-12-19","マーシャドー&カイリキーGX HR","110/095",1500],["バトロコ吉祥寺","2026-12-19","タロ SAR","131/102",1500],["バトロコ吉祥寺","2026-12-19","リーフィアVSTAR SAR","210/172",2000],["バトロコ吉祥寺","2026-12-19","ガブリアス&ギラティナGX SR","059/054",1800],["バトロコ吉祥寺","2026-12-19","エーフィ&デオキシスGX SR","176/173",2500],["バトロコ吉祥寺","2026-12-19","ライチュウ&アローラライチュウGX SR","057/054",30000],["バトロコ吉祥寺","2026-12-19","ミミッキュ CHR","058/049",2200],["バトロコ吉祥寺","2026-12-19","ワンダーパッチ SR","104/080",150],["100万ボルト吉祥寺","2026-12-18","ミミッキュV CSR","233/184",3500],["100万ボルト吉祥寺","2026-12-18","ラティアスex SAR","087/064",16000],["100万ボルト吉祥寺","2026-12-18","メガジガルデex SAR","113/080",1200],["遊々亭","2026-12-16","ヒビキの冒険 SAR","089/063",4200],["カードキングダム渋谷","2026-12-17","マツバの確信 SAR","097/071",2500],["100万ボルト吉祥寺","2026-12-18","ゲッコウガex SAR","090/066",11000],["カードキングダム渋谷","2026-12-17","ゲッコウガex SAR","090/066",9000],["カードキングダム渋谷","2026-12-17","リーリエのピッピex SAR","126/100",10000],["100万ボルト吉祥寺","2026-12-18","リーリエのピッピex SAR","126/100",6000],["カードキングダム渋谷","2026-12-17","リーリエのピッピex（SAR仕様） SAR仕様","765/742",9000],["100万ボルト吉祥寺","2026-12-18","リザードンex SAR","201/165",32000],["カードキングダム渋谷","2026-12-17","リザードンex SAR","201/165",15000],["100万ボルト吉祥寺","2026-12-18","フシギバナex SAR","200/165",6400],["100万ボルト吉祥寺","2026-12-18","メガゲンガーex SAR","240/193",17000],["カードキングダム渋谷","2026-12-17","メガゲンガーex SAR","240/193",14000],["カードキングダム渋谷","2026-12-17","メガゲンガーex SAR","240/193",10000],["100万ボルト吉祥寺","2026-12-18","ゲンガー&ミミッキュGX SR","102/095",25000],["カードキングダム渋谷","2026-12-17","ゲンガー&ミミッキュGX SR","102/095",13000],["100万ボルト吉祥寺","2026-12-18","メガヤミラミ&バンギラスGX SR","102/094",11000],["100万ボルト吉祥寺","2026-12-18","マーシャドー&カイリキーGX SR［SA］","101/095",7800],["100万ボルト吉祥寺","2026-12-18","コイキング&ホエルオーGX SR［SA］","099/095",70000],["100万ボルト吉祥寺","2026-12-18","トゲピー&ピィ&ププリンGX HR","218/173",4000],["Japan TCG Center吉祥寺","2026-12-18","ラティアスex SAR","",10000],["100万ボルト吉祥寺","2026-12-18","ラティアスex SAR","",16000],["カードキングダム渋谷","2026-12-17","ラティアスex SAR","",15000],["Japan TCG Center吉祥寺","2026-12-18","ヒビキの冒険 SR","089/063",2500],["Japan TCG Center吉祥寺","2026-12-18","ミミッキュV CSR","",3100],["100万ボルト吉祥寺","2026-12-18","ミミッキュV CSR","",3500],["Japan TCG Center吉祥寺","2026-12-18","アセロラの予感 SR","",1700],["Japan TCG Center吉祥寺","2026-12-18","ワンダーパッチ SR","",100],["Japan TCG Center吉祥寺","2026-12-18","セレビィ&フシギバナGX HR","",2590],["Japan TCG Center吉祥寺","2026-12-18","シャワーズex SAR","",2100],["Japan TCG Center吉祥寺","2026-12-18","ロケット団のファイヤーex SAR","",5600],["Japan TCG Center吉祥寺","2026-12-18","メガゲンガーex SAR","",11900],["カードキングダム渋谷","2026-12-17","メガゲンガーex SAR","",14000],["カードキングダム渋谷","2026-12-17","メガゲンガーex SAR","",10000],["Japan TCG Center吉祥寺","2026-12-18","ゲッコウガex SAR","",10500],["100万ボルト吉祥寺","2026-12-18","ゲッコウガex SAR","",11000],["カードキングダム渋谷","2026-12-17","ゲッコウガex SAR","",9000],["Japan TCG Center吉祥寺","2026-12-18","メガジガルデex SAR","",840],["100万ボルト吉祥寺","2026-12-18","メガジガルデex SAR","",1200],["Japan TCG Center吉祥寺","2026-12-18","メガガルーラex SAR","",980],["Japan TCG Center吉祥寺","2026-12-18","リーリエのピッピex SR","126/100",6300],["カードキングダム渋谷","2026-12-17","リーリエのピッピex SR","126/100",10000],["100万ボルト吉祥寺","2026-12-18","リーリエのピッピex SR","126/100",6000],["Japan TCG Center吉祥寺","2026-12-18","ルチアのアピール SR","",5250],["Japan TCG Center吉祥寺","2026-12-18","Nの筋書き SR","173/086",1750],["Japan TCG Center吉祥寺","2026-12-18","シロナの覇気 SR","239/172",1330],["Japan TCG Center吉祥寺","2026-12-18","ヒビキの冒険 SR","",1750],["Japan TCG Center吉祥寺","2026-12-18","ナンジャモ SR","",1050],["Japan TCG Center吉祥寺","2026-12-18","マーシャドー&カイリキーGX SR","",6650],["100万ボルト吉祥寺","2026-12-18","マーシャドー&カイリキーGX SR","",7800],["Japan TCG Center吉祥寺","2026-12-18","コイキング&ホエルオーGX SR","",42000],["100万ボルト吉祥寺","2026-12-18","コイキング&ホエルオーGX SR","",70000],["Japan TCG Center吉祥寺","2026-12-18","ミミッキュV CSR","",2170],["Japan TCG Center吉祥寺","2026-12-18","リーリエのピッピex","765/742",9100],["カードキングダム渋谷","2026-12-17","リーリエのピッピex","765/742",9000],["Japan TCG Center吉祥寺","2026-12-18","化石研究員 SR","",3290],["Japan TCG Center吉祥寺","2026-12-18","ピカチュウ&ゼクロムGX HR","",9500],["100万ボルト吉祥寺","2026-12-18","ピカチュウ&ゼクロムGX HR","",25000],["カードキングダム渋谷","2026-12-17","ピカチュウ&ゼクロムGX HR","",20000],["Japan TCG Center吉祥寺","2026-12-18","キャンデラ HR","",50],["Japan TCG Center吉祥寺","2026-12-18","ワタル HR","",100],["Japan TCG Center吉祥寺","2026-12-18","トゲピー&ピィ&ププリンGX HR","",3500],["100万ボルト吉祥寺","2026-12-18","トゲピー&ピィ&ププリンGX HR","",4000],["Japan TCG Center吉祥寺","2026-12-18","リザードンex SAR","",13500],["100万ボルト吉祥寺","2026-12-18","リザードンex SAR","",32000],["カードキングダム渋谷","2026-12-17","リザードンex SAR","",15000],["Japan TCG Center吉祥寺","2026-12-18","フシギバナex SAR","",4000],["100万ボルト吉祥寺","2026-12-18","フシギバナex SAR","",6400],["Japan TCG Center吉祥寺","2026-12-18","エリカの招待 SAR","",1600],["Japan TCG Center吉祥寺","2026-12-18","ベルのまごころ SR","",900],["Japan TCG Center吉祥寺","2026-12-18","ヒビキの冒険 SR","",1250],["Japan TCG Center吉祥寺","2026-12-18","エーフィ&デオキシスGX SR","",2250],["Japan TCG Center吉祥寺","2026-12-18","デデンネGX SR","",4500],["Japan TCG Center吉祥寺","2026-12-18","ゲンガー&ミミッキュGX SR","",9000],["カードキングダム渋谷","2026-12-17","ゲンガー&ミミッキュGX SR","",13000],["Japan TCG Center吉祥寺","2026-12-18","ミュウex UR","",1050],["100万ボルト吉祥寺","2026-12-18","ミュウex UR","",4500],["Japan TCG Center吉祥寺","2026-12-18","メガヤミラミ&バンギラスGX SR","",5100],["100万ボルト吉祥寺","2026-12-18","メガヤミラミ&バンギラスGX SR","",11000],["Japan TCG Center吉祥寺","2026-12-18","ライチュウ&アローラライチュウGX SR","",13500],["カードキングダム渋谷","2026-12-17","ライチュウ&アローラライチュウGX SR","",25000],["Japan TCG Center吉祥寺","2026-12-18","セレビィ&フシギバナGX SR","",750],["Japan TCG Center吉祥寺","2026-12-18","トゲピー&ピィ&ププリンGX SR","",9900],["Japan TCG Center吉祥寺","2026-12-18","マツバの確信 SAR","",300],["カードキングダム渋谷","2026-12-17","マツバの確信 SAR","",2500],["Japan TCG Center吉祥寺","2026-12-18","シロナ&カトレア SR","",600],["Japan TCG Center吉祥寺","2026-12-18","ガブリアス&ギラティナGX SR","",300],["アメニティードリーム吉祥寺","2026-12-18","マツバの確信 SAR","097/071",1800],["アメニティードリーム吉祥寺","2026-12-18","メガゲンガーex SAR","240/193",15000],["アメニティードリーム吉祥寺","2026-12-18","フシギバナex SAR","200/165",5500],["アメニティードリーム吉祥寺","2026-12-18","ワンダーパッチ SR","104/080",250],["100万ボルト吉祥寺","2026-12-18","ピカチュウ&ゼクロムGX HR","112/095",25000],["100万ボルト吉祥寺","2026-12-18","シャワーズex SAR","205/187",4000],["100万ボルト吉祥寺","2026-12-18","コイキング&ホエルオーGX SR","099/095",70000],["100万ボルト吉祥寺","2026-12-18","ミュウex UR","208/165",4500],["100万ボルト吉祥寺","2026-12-18","リーリエのピッピex MC","765/742",13000],["100万ボルト吉祥寺","2026-12-18","ゲンガーex SAR","248/193",15300],["100万ボルト吉祥寺","2026-12-18","マーシャドー&カイリキーGX SR","101/095",7800],["ポケチョップ立川","2026-12-20","ハドウシーカー BOX","",6000],["ポケチョップ立川","2026-12-20","ヒビキの冒険 SAR","089/063",2800],["ポケチョップ立川","2026-12-20","メガガルーラex SAR","089/063",1500],["ポケチョップ立川","2026-12-20","化石研究員 SR","101/096",3000],["ポケチョップ立川","2026-12-20","リーリエのピッピex SAR仕様","",17000],["ポケチョップ立川","2026-12-20","ピカチュウ&ゼクロムGX HR","112/095",25000]];
+let salesStoreFilter='',salesCatBtn='',salesCardFilter='',salesSortMode='new';
 const NO_SALE_VISITS=[{name:'フルコンプ渋谷東口',area:'渋谷',date:'2026-12-17',note:'査定だけ（傷ありで売れなかった）'},{name:'Japan TCG Center吉祥寺',area:'吉祥寺',date:'2026-12-18',note:'見積だけ（全部持ち帰り）'},{name:'アメニティードリーム吉祥寺',area:'吉祥寺',date:'2026-12-18',note:'査定だけ（一部のカードのみ査定）'}];
 function normCardName(s){return String(s||'').toLowerCase().replace(/vmax/g,'\u0001').replace(/vstar/g,'\u0002').replace(/[\s　]/g,'').replace(/[（(][^）)]*[）)]/g,'').replace(/［[^］]*］/g,'').replace(/\[[^\]]*\]/g,'').replace(/(sar仕様|sar|sr|hr|ur|ar|csr|chr|ma|gx|ex|v)+$/,'').replace(/\u0001/g,'vmax').replace(/\u0002/g,'vstar');}
 function codeKeyOf(s){const m=String(s||'').match(/(\d{3})\/(\d{2,3})/);return m?m[1]+'/'+m[2]:'';}
@@ -718,6 +736,18 @@ function cmpHTML(x,unit){
  const rowHTML=r=>{const d=unit-r.mx;const dtxt=d>0?'<span class="up">売った方が +'+yen(d)+' 高い</span>':d<0?'<span class="down">この店の査定が +'+yen(-d)+' 高い</span>':'<span>売った金額と同じ</span>';const val=r.mn===r.mx?yen(r.mx):yen(r.mn)+'〜'+yen(r.mx);return `<div class="cmpRow"><span class="cmpStore">${esc(r.store)}<span class="meta"> ${esc(fmtDay(r.date))}の査定</span></span><span class="cmpVal">${val}</span><span class="cmpDiff">${dtxt}</span></div>`;};
  return `<details class="cmpBox"><summary>他の店の査定と比べる（${rows.length}店）</summary><div class="cmpRow sold"><span class="cmpStore">実際に売った金額（${esc(x.channel||'売却先未記録')}）</span><span class="cmpVal">${yen(unit)}／1点</span><span class="cmpDiff">${unit>=best?'<span class="badge sell">いちばん高く売れた</span>':''}</span></div>${rows.map(rowHTML).join('')}</details>`;
 }
+function cmpSummaryHTML(x,unit){
+ const rows=appraisalsFor(x);if(!rows.length)return '';
+ const best=rows[0];const q=+x.quantity||1;const per=q>1?'（1点あたり）':'';
+ const bestTxt=best.mn!==best.mx?yen(best.mn)+'〜'+yen(best.mx):yen(best.mx);
+ if(unit>=best.mx)return `<div class="cmpSummary">売った金額 <b>${yen(unit)}</b>${per} ／ 他店の査定：最高 ${bestTxt}（${esc(best.store)}）→ <b>いちばん高く売れた</b></div>`;
+ return `<div class="cmpSummary">売った金額 <b>${yen(unit)}</b>${per} ／ 他店の査定：最高 ${bestTxt}（${esc(best.store)}）・そちらが +${yen(best.mx-unit)} 高い</div>`;
+}
+function cmpSummaryText(x,unit){
+ const rows=appraisalsFor(x);if(!rows.length)return '';
+ const best=rows[0];const bestTxt=best.mn!==best.mx?yen(best.mn)+'〜'+yen(best.mx):yen(best.mx);
+ return ' ／ 他店の査定：最高 '+bestTxt+'（'+best.store+'）'+(unit>=best.mx?'・いちばん高く売れた':'');
+}
 function renderSales(){
  const saleRows=sales.filter(x=>!isExpense(x));
  const expenseRows=sales.filter(isExpense);
@@ -733,11 +763,11 @@ function renderSales(){
  const monthRows=saleRows.filter(x=>String(x.sold_at||'').startsWith(ym));
  salesMonth.textContent='今月（'+(nowD.getMonth()+1)+'月）の売上 '+yen(monthRows.reduce((s,x)=>s+(+x.amount||0),0))+'・'+monthRows.length+'件';
  const visits=groupVisits(saleRows);
- salesByVisit.innerHTML=visits.length?visits.map((v,vi)=>`<details class="visitCard" id="visit-${esc(v.day)}-${esc(v.ch)}"${vi===0?' open':''}><summary class="toggleSum"><span class="visitTop"><span class="visitDate">${esc(fmtDay(v.day))}</span><span class="sumState"></span><span class="chev" aria-hidden="true">▼</span></span><span class="visitStore">${esc(v.ch)}</span><span class="visitBottom"><span class="visitSub">${v.rows.length}件・${v.qty}点${storeAreaOf(v.ch)?' ／ '+esc(storeAreaOf(v.ch)):''}</span><span class="visitAmt">${yen(v.amount)}</span></span></summary><div class="visitBody">${v.rows.slice().sort((a,b)=>(+b.amount||0)-(+a.amount||0)).map(x=>`<div class="visitItem">${saleThumbHTML(x,'viThumb')}<span class="viName">${esc(x.item_name||'商品名未記録')}${(+x.quantity||1)>1?' ×'+(+x.quantity||1):''}</span><span class="viAmt">${yen(x.amount)}</span></div>`).join('')}</div></details>`).join(''):'<p class="note">売却記録はまだありません。</p>';
+ salesByVisit.innerHTML=visits.length?visits.map((v,vi)=>`<details class="visitCard" id="visit-${esc(v.day)}-${esc(v.ch)}"${vi===0?' open':''}><summary class="toggleSum"><span class="visitTop"><span class="visitDate">${esc(fmtDay(v.day))}</span><span class="sumState"></span><span class="chev" aria-hidden="true">▼</span></span><span class="visitStore">${esc(v.ch)}</span><span class="visitBottom"><span class="visitSub">${v.rows.length}件・${v.qty}点${storeAreaOf(v.ch)?' ／ '+esc(storeAreaOf(v.ch)):''}</span><span class="visitAmt">${yen(v.amount)}</span></span></summary><div class="visitBody">${v.rows.slice().sort((a,b)=>(+b.amount||0)-(+a.amount||0)).map(x=>{const u=(+x.quantity||1)?Math.round((+x.amount||0)/(+x.quantity||1)):(+x.amount||0);return `<div class="visitItemWrap"><div class="visitItem">${saleThumbHTML(x,'viThumb')}<span class="viName">${esc(x.item_name||'商品名未記録')}${(+x.quantity||1)>1?' ×'+(+x.quantity||1):''}</span><span class="viAmt">${yen(x.amount)}</span></div>${cmpSummaryHTML(x,u)}</div>`;}).join('')}</div></details>`).join(''):'<p class="note">売却記録はまだありません。</p>';
  const byItem=aggregateSales(x=>x.item_name||'商品名未記録',saleRows);
- const itemMeta={};saleRows.forEach(x=>{const k=x.item_name||'商品名未記録';const m=itemMeta[k]||(itemMeta[k]={chs:new Set(),last:'',sample:x});m.chs.add(x.channel||'');if(String(x.sold_at||'')>String(m.last))m.last=x.sold_at||'';});
+ const itemMeta={};saleRows.forEach(x=>{const k=x.item_name||'商品名未記録';const m=itemMeta[k]||(itemMeta[k]={chs:new Set(),last:'',sample:x,best:null,bestU:-1});m.chs.add(x.channel||'');if(String(x.sold_at||'')>String(m.last))m.last=x.sold_at||'';const u=(+x.quantity||1)?(+x.amount||0)/(+x.quantity||1):(+x.amount||0);if(u>m.bestU){m.best=x;m.bestU=u;}});
  const topItems=byItem.slice(0,30);const itemMax=topItems.length?topItems[0].amount:1;
- salesByItem.innerHTML=topItems.length?topItems.map((r,i)=>{const m=itemMeta[r.name];return `<div class="aggRow itemRow" onclick="jumpToSaleDetail('${esc(r.name).replace(/'/g,"\\'")}')"><span class="aggName"><span class="rank${i<3?' top':''}">${i+1}</span>${saleThumbHTML(m.sample,'rankThumb')}<span>${esc(r.name)}<span class="meta"> ${r.qty}点・${[...m.chs].filter(Boolean).join('／')} ／ 最終 ${esc(fmtDay(m.last))} ／ タップで詳細</span></span></span><span class="aggAmt">${yen(r.amount)}</span><span class="aggBar" aria-hidden="true"><i style="width:${Math.max(2,Math.round(r.amount/itemMax*100))}%"></i></span></div>`;}).join('')+(byItem.length>30?`<p class="note">ほか${byItem.length-30}件は「売ったもの詳細」でカード名検索できます。</p>`:''):'<p class="note">売却記録はまだありません。</p>';
+ salesByItem.innerHTML=topItems.length?topItems.map((r,i)=>{const m=itemMeta[r.name];return `<div class="aggRow itemRow" onclick="jumpToSaleDetail('${esc(r.name).replace(/'/g,"\\'")}')"><span class="aggName"><span class="rank${i<3?' top':''}">${i+1}</span>${saleThumbHTML(m.sample,'rankThumb')}<span>${esc(r.name)}<span class="meta"> ${r.qty}点・${[...m.chs].filter(Boolean).join('／')} ／ 最終 ${esc(fmtDay(m.last))}${cmpSummaryText(m.best,Math.round(m.bestU||0))} ／ タップで詳細</span></span></span><span class="aggAmt">${yen(r.amount)}</span><span class="aggBar" aria-hidden="true"><i style="width:${Math.max(2,Math.round(r.amount/itemMax*100))}%"></i></span></div>`;}).join('')+(byItem.length>30?`<p class="note">ほか${byItem.length-30}件は「売ったもの詳細」でボタンから絞り込めます。</p>`:''):'<p class="note">売却記録はまだありません。</p>';
  const soldStores=aggregateSales(x=>x.channel||'売却先未記録',saleRows);
  const lastMap={};saleRows.forEach(x=>{const c=x.channel||'売却先未記録';if(!lastMap[c]||String(x.sold_at||'')>lastMap[c])lastMap[c]=x.sold_at||'';});
  const storeRows=soldStores.map(r=>({name:r.name,area:storeAreaOf(r.name),sold:true,amount:r.amount,count:r.count,qty:r.qty,date:lastMap[r.name]||''}));
@@ -754,28 +784,42 @@ function renderSales(){
  salesBySingle.innerHTML=singleSales.length?'<b>分類別</b>'+aggHTML(byKind,singleTotal)+'<b style="display:block;margin-top:16px">レアリティ別</b>'+aggHTML(byRarity,singleTotal):'<p class="note">シングルの売却記録はまだありません。</p>';
  const photos=saleRows.filter(x=>x.receipt_url);
  salesPhotos.innerHTML=photos.length?'<div class="photoGrid">'+photos.map(x=>`<figure><img src="${esc(x.receipt_url)}" alt="売却写真" loading="lazy" onclick="showPhoto(this.src)"><figcaption>${esc(x.sold_at||'')} ${esc(x.channel||'')}<br>${esc(x.item_name||'')} ${yen(x.amount)}</figcaption></figure>`).join('')+'</div>':'<p class="note">売却写真はまだありません。</p>';
- const f=document.getElementById('salesCatFilter')?.value||'';
+ const f=salesCatBtn;
  const qv=(document.getElementById('salesSearch')?.value||'').trim().toLowerCase();
+ const storeChipsEl=document.getElementById('salesStoreChips');
+ if(storeChipsEl){const chs=['',...new Set(saleRows.map(x=>x.channel||'売却先未記録'))];storeChipsEl.innerHTML=chs.map(c=>`<button class="ghost chip ${salesStoreFilter===c?'on':''}" data-sstore="${esc(c)}">${c||'すべてのお店'}</button>`).join('');storeChipsEl.querySelectorAll('[data-sstore]').forEach(b=>b.onclick=()=>{salesStoreFilter=b.dataset.sstore;renderSales();});}
+ document.querySelectorAll('#salesCatChips [data-scat]').forEach(b=>b.classList.toggle('on',b.dataset.scat===salesCatBtn));
+ document.querySelectorAll('#salesSortChips [data-ssort]').forEach(b=>b.classList.toggle('on',b.dataset.ssort===salesSortMode));
+ const cardChipEl=document.getElementById('salesCardChip');
+ if(cardChipEl)cardChipEl.innerHTML=salesCardFilter?`<span class="chip on cardOnlyChip">${esc(salesCardFilter)} だけ表示中<button class="chipClear" onclick="clearSalesCardFilter()">✕ 外す</button></span>`:'';
  let list=saleRows;
  if(f)list=list.filter(x=>saleCategory(x)===f);
+ if(salesStoreFilter)list=list.filter(x=>(x.channel||'売却先未記録')===salesStoreFilter);
+ if(salesCardFilter)list=list.filter(x=>(x.item_name||'商品名未記録')===salesCardFilter);
  if(qv)list=list.filter(x=>{const it=saleItemOf(x);return String(x.item_name||'').toLowerCase().includes(qv)||String(x.channel||'').toLowerCase().includes(qv)||String((it&&it.code)||'').toLowerCase().includes(qv)||String(x.notes||'').toLowerCase().includes(qv);});
  const saleRowHTML=x=>{
   const q=+x.quantity||1;const unit=q?Math.round((+x.amount||0)/q):(+x.amount||0);
   const dn=displaySaleNotes(x);
-  return `<div class="saleDetail"><div class="saleMain">${saleThumbHTML(x,'saleThumb')}<div class="saleInfo"><div class="saleTop"><b>${esc(x.item_name||'商品名未記録')}</b><span class="saleAmt">${yen(x.amount)}</span></div><div class="meta"><span class="badge">${esc(saleCategory(x)==='カード'?'シングル':saleCategory(x))}</span> ${esc(x.sold_at||'日付未記録')} ／ ${esc(x.channel||'売却先未記録')} ／ ${q}個 ／ 単価 ${yen(unit)}${dn?' ／ '+esc(dn):''}</div></div></div>${x.receipt_url?`<img src="${esc(x.receipt_url)}" alt="レシート" loading="lazy" onclick="showPhoto(this.src)" style="width:72px;height:72px;object-fit:cover;border-radius:10px;border:2px solid #94a3b8;cursor:pointer;margin-top:8px"><div class="meta">レシート写真（タップで拡大）</div>`:''}${cmpHTML(x,unit)}</div>`;
+  return `<div class="saleDetail"><div class="saleMain">${saleThumbHTML(x,'saleThumb')}<div class="saleInfo"><div class="saleTop"><b>${esc(x.item_name||'商品名未記録')}</b><span class="saleAmt">${yen(x.amount)}</span></div><div class="meta"><span class="badge">${esc(saleCategory(x)==='カード'?'シングル':saleCategory(x))}</span> ${esc(x.sold_at||'日付未記録')} ／ ${esc(x.channel||'売却先未記録')} ／ ${q}個 ／ 単価 ${yen(unit)}${dn?' ／ '+esc(dn):''}</div></div></div>${x.receipt_url?`<img src="${esc(x.receipt_url)}" alt="レシート" loading="lazy" onclick="showPhoto(this.src)" style="width:72px;height:72px;object-fit:cover;border-radius:10px;border:2px solid #94a3b8;cursor:pointer;margin-top:8px"><div class="meta">レシート写真（タップで拡大）</div>`:''}${cmpSummaryHTML(x,unit)}${cmpHTML(x,unit)}</div>`;
  };
- salesList.innerHTML=list.length?groupVisits(list).map(g=>`<div class="dayHead"><span class="dhDate">${esc(fmtDay(g.day))}</span><span class="dhStore">${esc(g.ch)}</span><span class="dayAmt">${g.qty}点 ${yen(g.amount)}</span></div>`+g.rows.map(saleRowHTML).join('')).join(''):(saleRows.length?'条件に合う売却記録はありません。':'売却記録はまだありません。');
+ if(salesSortMode==='amount'){
+  salesList.innerHTML=list.length?list.slice().sort((a,b)=>(+b.amount||0)-(+a.amount||0)).map(saleRowHTML).join(''):(saleRows.length?'条件に合う売却記録はありません。':'売却記録はまだありません。');
+ }else{
+  salesList.innerHTML=list.length?groupVisits(list).map(g=>`<div class="dayHead"><span class="dhDate">${esc(fmtDay(g.day))}</span><span class="dhStore">${esc(g.ch)}</span><span class="dayAmt">${g.qty}点 ${yen(g.amount)}</span></div>`+g.rows.map(saleRowHTML).join('')).join(''):(saleRows.length?'条件に合う売却記録はありません。':'売却記録はまだありません。');
+ }
  expenseList.innerHTML=expenseRows.length?expenseRows.map(x=>`<div class="saleDetail"><div class="saleTop"><b>${esc(expenseName(x))}</b><span class="saleAmt expenseAmt">−${yen(expenseAmt(x))}</span></div><div class="meta"><span class="badge">出費</span> ${esc(x.sold_at||'日付未記録')} ／ ${esc(x.channel||'購入先未記録')}</div>${x.receipt_url?`<img src="${esc(x.receipt_url)}" alt="出費レシート" loading="lazy" onclick="showPhoto(this.src)" style="width:72px;height:72px;object-fit:cover;border-radius:10px;border:2px solid #94a3b8;cursor:pointer;margin-top:8px"><div class="meta">レシート写真（タップで拡大）</div>`:''}</div>`).join(''):'<p class="note">購入・出費の記録はまだありません。</p>';
 }
-document.getElementById('salesCatFilter').onchange=renderSales;
 document.getElementById('salesSearch').oninput=renderSales;
+document.querySelectorAll('#salesCatChips [data-scat]').forEach(b=>b.onclick=()=>{salesCatBtn=b.dataset.scat;renderSales();});
+document.querySelectorAll('#salesSortChips [data-ssort]').forEach(b=>b.onclick=()=>{salesSortMode=b.dataset.ssort;renderSales();});
+window.clearSalesCardFilter=()=>{salesCardFilter='';renderSales();};
 window.showPhoto=src=>{photoModalImg.src=src;photoModal.classList.remove('hidden');};
 window.jumpToId=id=>{const el=document.getElementById(id);if(el)el.scrollIntoView({behavior:'smooth',block:'start'});};
 window.openPanel=id=>{const el=document.getElementById(id);if(el){el.open=true;el.scrollIntoView({behavior:'smooth',block:'start'});}};
 window.goSalesSection=id=>{switchTab('sales');setTimeout(()=>jumpToId(id),80);};
 window.goSalesPanel=id=>{switchTab('sales');setTimeout(()=>openPanel(id),80);};
 window.jumpToVisit=(day,ch)=>{const el=document.getElementById('visit-'+day+'-'+ch);if(el){el.open=true;el.scrollIntoView({behavior:'smooth',block:'start'});}};
-window.jumpToSaleDetail=name=>{const s=document.getElementById('salesSearch');if(s)s.value=name;const p=document.getElementById('salesDetailPanel');if(p)p.open=true;renderSales();if(p)p.scrollIntoView({behavior:'smooth',block:'start'});};
+window.jumpToSaleDetail=name=>{salesCardFilter=name;const s=document.getElementById('salesSearch');if(s)s.value='';const p=document.getElementById('salesDetailPanel');if(p)p.open=true;renderSales();if(p)p.scrollIntoView({behavior:'smooth',block:'start'});};
 photoModalClose.onclick=()=>photoModal.classList.add('hidden');
 photoModal.onclick=e=>{if(e.target===photoModal)photoModal.classList.add('hidden');};
 function fileToDataUrl(file){return new Promise((res,rej)=>{const img=new Image();const url=URL.createObjectURL(file);img.onload=()=>{const scale=Math.min(1,900/Math.max(img.width,img.height));const c=document.createElement('canvas');c.width=Math.round(img.width*scale);c.height=Math.round(img.height*scale);c.getContext('2d').drawImage(img,0,0,c.width,c.height);URL.revokeObjectURL(url);res(c.toDataURL('image/jpeg',0.72));};img.onerror=rej;img.src=url;});}
@@ -876,7 +920,9 @@ window.showStore=name=>{
  window.scrollTo({top:0});
 };
 
-document.querySelectorAll('[data-chip]').forEach(b=>b.onclick=()=>{chipFilter=chipFilter===b.dataset.chip?'':b.dataset.chip;document.querySelectorAll('[data-chip]').forEach(x=>x.classList.toggle('on',x.dataset.chip===chipFilter));render();});
+document.querySelectorAll('[data-chip]').forEach(b=>b.onclick=()=>{chipFilter=chipFilter===b.dataset.chip?'':b.dataset.chip;document.querySelectorAll('[data-chip]').forEach(x=>x.classList.toggle('on',x.dataset.chip===chipFilter));const catEl=document.getElementById('cat');if(catEl)catEl.value=(chipFilter==='BOX'||chipFilter==='カード'||chipFilter==='PSA'||chipFilter==='デッキ')?chipFilter:'';render();});
+document.querySelectorAll('[data-psaset]').forEach(b=>b.onclick=()=>{const psaEl=document.getElementById('psa');if(psaEl)psaEl.value=b.dataset.psaset;document.querySelectorAll('[data-psaset]').forEach(x=>x.classList.toggle('on',x===b));render();});
+document.querySelectorAll('[data-sortset]').forEach(b=>b.onclick=()=>{const sortEl=document.getElementById('sort');if(sortEl)sortEl.value=b.dataset.sortset;document.querySelectorAll('[data-sortset]').forEach(x=>x.classList.toggle('on',x===b));render();});
 document.getElementById('q2').oninput=renderPrice;
 document.querySelectorAll('[data-pchip]').forEach(b=>b.onclick=()=>{priceChip=b.dataset.pchip;document.querySelectorAll('[data-pchip]').forEach(x=>x.classList.toggle('on',x===b));renderPrice();});
 showAllBtn.onclick=()=>{showAll=!showAll;showAllBtn.classList.toggle('on',showAll);showAllBtn.textContent=showAll?'検索してから表示に戻す':'すべて表示';render();};
@@ -2821,6 +2867,54 @@ async function runBoxImgFix(){
   return true;
  }catch(err){
   setApplyStatus('BOX写真の差し替えに失敗しました。\n'+(err&&err.message?err.message:String(err))+'\n同じURLをもう一度開くと再試行します。',false);
+  return false;
+ }
+}
+
+// 2026-12-20 ハドウシーカーのBOX写真（追加修正）。前回apply（boximg-fix-20261220-v2）は
+// 名前照合（末尾のBOXを除いた正規化）で一致せず未反映だったため、「ハドウシーカー」を
+// 含む名前の在庫行を対象に公式BOX画像へ更新する。目標URLと違う行だけ更新する冪等実装。
+const HD_APPLY_PARAM='hadouimg-fix-20261220-v2';
+const HD_MARKER='[ハドウシーカー写真20261220]';
+const HD_DONE_FLAG='pc-hadouimg-20261220';
+const HD_URL='https://www.pokemoncenter-online.com/a/img/item/9900000008482/L/130fa0a4d4e21aa659ff8ce54e2985d7297658af4548f9b05176dffe8b16d856.jpg';
+let hdApplyStarted=false;
+async function maybeApplyHadouImgFix(){
+ if(hdApplyStarted)return;
+ if(new URLSearchParams(location.search).get('apply')!==HD_APPLY_PARAM)return;
+ if(!user)return;
+ if(localStorage.getItem(HD_DONE_FLAG))return;
+ hdApplyStarted=true;
+ const ok=await runHadouImgFix();
+ if(ok)localStorage.setItem(HD_DONE_FLAG,'1');
+}
+async function runHadouImgFix(){
+ try{
+  setApplyStatus('ハドウシーカーの写真を反映しています…');
+  const {data:allItems,error}=await sb.from('items').select('*');
+  if(error)throw error;
+  const squash=s=>String(s||'').replace(/[\s　]/g,'');
+  const targets=(allItems||[]).filter(it=>squash(it.name).includes('ハドウシーカー'));
+  let changed=0;const changedNames=[];
+  for(const it of targets){
+   if(it.image_url===HD_URL)continue;
+   const {error:upErr}=await sb.from('items').update({image_url:HD_URL,updated_by:user.email}).eq('id',it.id);
+   if(upErr)throw upErr;
+   changed++;changedNames.push(it.name);
+  }
+  if(changed){
+   const {data:logs}=await sb.from('activity').select('*').eq('action','写真差替').like('detail','%'+HD_MARKER+'%');
+   if(!(logs||[]).length){
+    const {error:logErr}=await sb.from('activity').insert({actor:user.email,action:'写真差替',detail:'ハドウシーカー写真反映 '+changed+'件 '+HD_MARKER+' '+changedNames.join('、')});
+    if(logErr)throw logErr;
+   }
+  }
+  history.replaceState(null,'',location.pathname+location.hash);
+  await load();
+  setApplyStatus('反映完了：ハドウシーカーの写真を '+changed+'件 更新しました'+(targets.length?'（対象の在庫：'+targets.map(t=>t.name).join('、')+'）':'\n「ハドウシーカー」を含む在庫が見つかりませんでした。'),true);
+  return true;
+ }catch(err){
+  setApplyStatus('ハドウシーカーの写真反映に失敗しました。\n'+(err&&err.message?err.message:String(err))+'\n同じURLをもう一度開くと再試行します。',false);
   return false;
  }
 }
