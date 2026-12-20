@@ -209,25 +209,13 @@ h1{font-size:clamp(19px,5.6vw,23px)}
 .rank.top{background:#b45309}
 .itemRow{cursor:pointer}
 #salesItemPanel{border-left-color:#0f766e}
-.cmpBox{margin-top:var(--s2);background:#f8fafc;border:1px solid #cbd5e1;border-radius:12px;padding:0 var(--s3)}
-.cmpBox>summary{font-size:15px;padding:var(--s2) 0;color:#1d4ed8}
-.cmpRow{display:flex;flex-wrap:wrap;gap:2px var(--s3);align-items:baseline;padding:var(--s2) 0;border-bottom:1px solid #e5e7eb}
-.cmpRow:last-child{border-bottom:0}
-.cmpRow.sold{background:#fff7ed;font-weight:800}
 .btnFilter{display:flex;flex-wrap:wrap;gap:var(--s2);margin:0 0 var(--s3)}
 .auxLabel{display:block;font-size:13px;color:#64748b;margin:0 0 4px;font-weight:700}
-.cmpSummary{margin-top:6px;font-size:14px;line-height:1.5;background:#fff7ed;border:1px solid #fed7aa;border-radius:10px;padding:6px 10px}
-.cmpSummary b{color:#9a3412}
 .saleAmt{font-size:clamp(19px,5.5vw,22px)}
 .cardOnlyChip{display:inline-flex;align-items:center;gap:8px;margin:0 0 var(--s3)}
 .chipClear{min-height:36px;padding:2px 12px;border-radius:999px;font-size:13px;width:auto}
 .visitItemWrap{padding:var(--s2) 0;border-bottom:1px solid #e5e7eb}
 .visitItemWrap .visitItem{border-bottom:0;padding:0}
-.visitItemWrap .cmpSummary{margin-top:4px}
-.cmpStore{flex:1;min-width:0;font-weight:700}
-.cmpVal{font-weight:800;white-space:nowrap}
-.cmpDiff{flex:1 1 100%;font-size:14px;font-weight:700}
-@media(min-width:560px){.cmpDiff{flex:0 1 auto}}
 .storeCountLine{font-size:17px;margin:0 0 var(--s3)}
 .storeCountLine b{font-size:clamp(22px,7vw,28px);color:#6d28d9}
 .storeVisitCard{background:var(--card);border:2px solid #cbd5e1;border-left:8px solid #6d28d9;border-radius:16px;padding:var(--s1) var(--s4);margin:0 0 var(--s3)}
@@ -240,10 +228,10 @@ button.storeVisitRow{cursor:pointer}
 .badge.nosale{background:#fee2e2;color:#7f1d1d}
 .wideBtn{width:100%;padding:var(--s3)}
 .quickNav{display:grid;grid-template-columns:1fr 1fr;gap:var(--s2);margin:0 0 var(--s4)}
-.topNav{display:grid;grid-template-columns:repeat(3,1fr);gap:var(--s2);margin:0 0 var(--s4)}
-.topNav button{padding:var(--s3) var(--s2);font-size:16px}
-@media(max-width:700px){.topNav{grid-template-columns:repeat(2,1fr)}}
 .quickNav button{padding:var(--s3);font-size:16px}
+.saleAppr{margin:6px 0 2px}
+.visitItemWrap .saleAppr{margin-top:4px}
+.itemRowWrap .saleAppr{margin:0 0 var(--s3)}
 </style></head><body>
 <div id="authChecking" class="note" style="max-width:440px;margin:10vh auto;padding:0 16px" role="status">ログイン状態を確認中…</div>
 <div id="login" class="hidden"><h1>ポケカ価格比較</h1><p class="sub">家族共通パスワードを入れてください。一度入れば、同じ端末・同じブラウザでは次回からパスワードなしでそのまま入れます。在庫データはパスワードを知っている家族だけが見られます。</p>
@@ -259,15 +247,8 @@ button.storeVisitRow{cursor:pointer}
 <div id="app" class="hidden">
 <header><div><h1>ポケカ価格比較システム</h1><div class="sub" id="who"></div></div><button class="ghost" id="hamburger" aria-label="メニューを開く">☰</button></header>
 <main>
-<nav class="topNav" aria-label="見たい情報への近道">
-<button onclick="switchTab('sales')">✓ 売った記録</button>
-<button onclick="goSalesSection('salesByVisitSec')">お店ごとの売上</button>
-<button onclick="goSalesPanel('salesItemPanel')">カードごとの売上</button>
-<button onclick="goSalesSection('salesStoresSec')">行ったお店</button>
-<button onclick="switchTab('inventory')">▦ 在庫を見る</button>
-<button onclick="switchTab('price')">¥ 価格比較</button>
-</nav>
 <section class="tabpage active" id="tab-inventory">
+<div class="quickNav" aria-label="在庫画面の中の近道"><button class="ghost" onclick="jumpToId('grid')">在庫一覧</button><button class="ghost" onclick="jumpToId('chips')">絞り込み・並び替え</button><button class="ghost" onclick="openPanel('howToPrice')">価格の見方</button><button class="ghost" onclick="document.getElementById('addBtn').click()">＋ アイテムを追加</button></div>
 <div class="controls" style="grid-template-columns:1fr">
 <div><label class="auxLabel" for="q">名前で探すときは（補助）</label><input id="q" placeholder="名前で探す（補助）" aria-label="名前で探す（補助）"></div>
 </div>
@@ -288,10 +269,11 @@ button.storeVisitRow{cursor:pointer}
 <label>型番<input id="itCode" placeholder="例：SV9 132/100（任意）"></label>
 <label>数量<input id="itQty" type="number" inputmode="numeric" value="1" min="1"></label>
 <button type="submit">このアイテムを追加する</button><span class="note" id="itemMsg" role="status"></span></form>
-<details><summary>価格の見方</summary><p class="note">「お店の査定」＝実際に店舗で査定してもらった金額です。査定してもらったお店ごとに金額を1件ずつ表示します（幅では表示しません）。まだ査定してもらっていないカードは「査定はまだ」と表示します。PSAと通常は分けて表示し、混ぜて比較しません。</p></details>
+<details id="howToPrice"><summary>価格の見方</summary><p class="note">「お店の査定」＝実際に店舗で査定してもらった金額です。査定してもらったお店ごとに金額を1件ずつ表示します（幅では表示しません）。まだ査定してもらっていないカードは「査定はまだ」と表示します。PSAと通常は分けて表示し、混ぜて比較しません。</p></details>
 <div class="grid" id="grid"></div>
 </section>
 <section class="tabpage" id="tab-price"><h2>価格比較</h2>
+<div class="quickNav" aria-label="価格比較画面の中の近道"><button class="ghost" onclick="jumpToId('pchips')">ジャンルで絞る</button><button class="ghost" onclick="jumpToId('priceGrid')">価格一覧</button><button class="ghost" onclick="jumpToId('q2');document.getElementById('q2').focus()">名前で探す（補助）</button></div>
 <div class="genres" id="pchips" role="group" aria-label="ジャンル">
 <button class="genre" data-pchip="BOX"><b>BOX</b><span data-count="BOX"></span></button>
 <button class="genre" data-pchip="カード"><b>シングル</b><span data-count="カード"></span></button>
@@ -324,7 +306,7 @@ button.storeVisitRow{cursor:pointer}
 <div class="stat" style="margin-bottom:12px"><span>売上合計（出費は含みません）</span><b id="salesTotal">¥0</b><span id="salesCount"></span></div>
 <div class="stat expenseStat" style="margin-bottom:16px"><span>購入・出費合計（売上とは別）</span><b id="expenseTotal">¥0</b><span id="expenseCount"></span><div class="netLine" id="netTotal"></div></div>
 <div class="stat periodStat" style="margin-bottom:16px"><span>売上の期間（最初の売却 〜 最新の売却）</span><b id="salesPeriod">―</b><span id="salesMonth"></span></div>
-<div class="quickNav" aria-label="見たい情報への近道"><button class="ghost" onclick="jumpToId('salesByVisitSec')">お店ごとの売上</button><button class="ghost" onclick="openPanel('salesItemPanel')">カードごとの売上</button><button class="ghost" onclick="jumpToId('salesStoresSec')">行ったお店</button><button class="ghost" onclick="openPanel('salesDetailPanel')">売ったもの詳細</button></div><div class="visitSection" id="salesByVisitSec"><h3 class="visitHead">お店ごとの売上（日付つき）</h3><p class="note" style="margin:0 0 var(--s3)">いつ・どのお店で・何点・いくら売れたか。タップすると中身（何が何円で売れたか）が見られます。</p><div id="salesByVisit">読み込み中…</div></div><div class="visitSection" id="salesStoresSec"><h3 class="visitHead">行ったお店</h3><p class="note" style="margin:0 0 var(--s3)">売れたお店も、査定だけで売らなかったお店も全部です。売れたお店はタップすると、直近の訪問の売上へ移動します。</p><div id="salesStores">読み込み中…</div></div>
+<div class="quickNav" aria-label="売った記録画面の中の近道"><button class="ghost" onclick="jumpToId('salesByVisitSec')">お店ごとの売上</button><button class="ghost" onclick="openPanel('salesItemPanel')">カードごとの売上</button><button class="ghost" onclick="jumpToId('salesStoresSec')">行ったお店</button><button class="ghost" onclick="openPanel('salesDetailPanel')">売ったもの詳細</button></div><div class="visitSection" id="salesByVisitSec"><h3 class="visitHead">お店ごとの売上（日付つき）</h3><p class="note" style="margin:0 0 var(--s3)">いつ・どのお店で・何点・いくら売れたか。タップすると中身（何が何円で売れたか）が見られます。</p><div id="salesByVisit">読み込み中…</div></div><div class="visitSection" id="salesStoresSec"><h3 class="visitHead">行ったお店</h3><p class="note" style="margin:0 0 var(--s3)">売れたお店も、査定だけで売らなかったお店も全部です。売れたお店はタップすると、直近の訪問の売上へ移動します。</p><div id="salesStores">読み込み中…</div></div>
 <div class="salesTools">
 <details class="salesPanel" id="salesItemPanel" open><summary class="toggleSum"><span class="sumTxt">カードごとの売上（金額の高い順）</span><span class="sumState"></span><span class="chev" aria-hidden="true">▼</span></summary><div class="panelBody"><p class="note" style="margin:0 0 var(--s2)">どのカード・BOXがいくらで売れたか。タップすると詳細へ移動します。</p><div id="salesByItem">読み込み中…</div></div></details><details class="salesPanel" id="salesCatPanel"><summary class="toggleSum"><span class="sumTxt">種類別の売上（BOX・シングルなど）</span><span class="sumState"></span><span class="chev" aria-hidden="true">▼</span></summary><div class="panelBody" id="salesByCat">読み込み中…</div></details>
 <details class="salesPanel" id="salesChannelPanel"><summary class="toggleSum"><span class="sumTxt">お店別の売上（全期間の合計）</span><span class="sumState"></span><span class="chev" aria-hidden="true">▼</span></summary><div class="panelBody" id="salesByChannel">読み込み中…</div></details>
@@ -336,7 +318,7 @@ button.storeVisitRow{cursor:pointer}
 <div class="btnFilter" id="salesCatChips" role="group" aria-label="種類で絞り込み"><button class="ghost chip on" data-scat="">すべての種類</button><button class="ghost chip" data-scat="BOX">BOX</button><button class="ghost chip" data-scat="カード">シングル</button><button class="ghost chip" data-scat="PSA">PSA</button><button class="ghost chip" data-scat="デッキ">デッキ</button><button class="ghost chip" data-scat="その他">その他</button></div>
 <div class="btnFilter" id="salesSortChips" role="group" aria-label="並び替え"><button class="ghost chip on" data-ssort="new">新しい順</button><button class="ghost chip" data-ssort="amount">金額が高い順</button></div>
 <div id="salesCardChip"></div>
-<p class="note" style="margin:0 0 var(--s3)">上のボタンで絞り込めます。各カードには売った金額と、他のお店のいちばん高い査定を並べて表示しています（「他の店の査定と比べる」を開くと全店分が見られます）。どの店でも基本的に全部のカードを査定してもらっています（アメニティードリーム吉祥寺は一部のカードのみ）。府中の査定額は30%UP込みの受取額です。</p>
+<p class="note" style="margin:0 0 var(--s3)">上のボタンで絞り込めます。各カードには売った金額と、他のお店の査定を全店分そのまま並べて表示しています。どの店でも基本的に全部のカードを査定してもらっています（アメニティードリーム吉祥寺は一部のカードのみ）。府中の査定額は30%UP込みの受取額です。</p>
 <label class="auxLabel" for="salesSearch">名前で探すときは（補助）</label>
 <input id="salesSearch" class="salesFilter" type="search" placeholder="名前で探す（補助）" aria-label="名前で探す（補助）">
 <div id="salesList" class="note">読み込み中…</div></div></details>
@@ -754,29 +736,19 @@ function cardMatch(aName,aCode,bName,bCode){const an=normCardName(aName),bn=norm
 function saleThumbHTML(x,cls){const it=saleItemOf(x);const c=cls||'saleThumb';if(it&&it.image_url)return `<img class="${c}" src="${esc(it.image_url)}" alt="" loading="lazy" onclick="event.stopPropagation();showPhoto(this.src)">`;return `<span class="${c} ph" aria-hidden="true">${esc((x.item_name||'?').slice(0,1))}</span>`;}
 function storeAreaOf(name){const n=String(name||'');const st=stores.find(s=>s.name===n);if(st&&st.area)return st.area;for(const a of ['千歳烏山','府中','八王子','渋谷','吉祥寺','立川','新宿','調布','橋本','稲城','多摩'])if(n.includes(a))return a;return '';}
 function appraisalsFor(x){
+ // 在庫側 appraisalsForItem と同じ形式：店×金額ごとに1行ずつ、金額順のフラットな行を返す（範囲にはまとめない）
  const sName=x.item_name||'';const sCode=saleCodeOf(x);const byStore=new Map();
- const add=(store,date,price)=>{if(!store||!(+price>0))return;if(store===(x.channel||''))return;const r=byStore.get(store)||{store,date:'',mn:+price,mx:+price};r.mn=Math.min(r.mn,+price);r.mx=Math.max(r.mx,+price);if(date&&(!r.date||String(date)>r.date))r.date=String(date);byStore.set(store,r);};
+ const add=(store,date,price)=>{if(!store||!(+price>0))return;if(store===(x.channel||''))return;const r=byStore.get(store)||{store,date:'',prices:new Set()};r.prices.add(+price);if(date&&(!r.date||String(date)>r.date))r.date=String(date);byStore.set(store,r);};
  storePrices.forEach(p=>{if(!/\[査定20\d{6}-/.test(String(p.source||'')))return;const hit=(x.item_id&&p.item_id&&p.item_id===x.item_id)||cardMatch(buyName(p),codeKeyOf(p.source||''),sName,sCode);if(hit)add(p.store_name,p.checked_at,p.buy_price);});
  APPRAISAL_EXTRA.forEach(r=>{if(cardMatch(r[2],r[3],sName,sCode))add(r[0],r[1],r[4]);});
- return [...byStore.values()].sort((a,b)=>b.mx-a.mx);
+ const rows=[];
+ byStore.forEach(r=>{[...r.prices].sort((a,b)=>b-a).forEach(price=>rows.push({store:r.store,date:r.date,price}));});
+ return rows.sort((a,b)=>b.price-a.price);
 }
-function cmpHTML(x,unit){
+function saleApprListHTML(x){
+ // 他店の実査定を全件・常時表示するリスト（在庫カードの apprListHTML と同じ体裁）。評価コメントは付けず、金額の事実だけを並べる。
  const rows=appraisalsFor(x);if(!rows.length)return '';
- const best=rows[0].mx;
- const rowHTML=r=>{const d=unit-r.mx;const dtxt=d>0?'<span class="up">売った方が +'+yen(d)+' 高い</span>':d<0?'<span class="down">この店の査定が +'+yen(-d)+' 高い</span>':'<span>売った金額と同じ</span>';const val=r.mn===r.mx?yen(r.mx):yen(r.mn)+'〜'+yen(r.mx);return `<div class="cmpRow"><span class="cmpStore">${esc(r.store)}${xBtnHTML(r.store)}<span class="meta"> ${esc(fmtDay(r.date))}の査定</span></span><span class="cmpVal">${val}</span><span class="cmpDiff">${dtxt}</span></div>`;};
- return `<details class="cmpBox"><summary>他の店の査定と比べる（${rows.length}店）</summary><div class="cmpRow sold"><span class="cmpStore">実際に売った金額（${esc(x.channel||'売却先未記録')}）</span><span class="cmpVal">${yen(unit)}／1点</span><span class="cmpDiff">${unit>=best?'<span class="badge sell">いちばん高く売れた</span>':''}</span></div>${rows.map(rowHTML).join('')}</details>`;
-}
-function cmpSummaryHTML(x,unit){
- const rows=appraisalsFor(x);if(!rows.length)return '';
- const best=rows[0];const q=+x.quantity||1;const per=q>1?'（1点あたり）':'';
- const bestTxt=best.mn!==best.mx?yen(best.mn)+'〜'+yen(best.mx):yen(best.mx);
- if(unit>=best.mx)return `<div class="cmpSummary">売った金額 <b>${yen(unit)}</b>${per} ／ 他店の査定：最高 ${bestTxt}（${esc(best.store)}）→ <b>いちばん高く売れた</b></div>`;
- return `<div class="cmpSummary">売った金額 <b>${yen(unit)}</b>${per} ／ 他店の査定：最高 ${bestTxt}（${esc(best.store)}）・そちらが +${yen(best.mx-unit)} 高い</div>`;
-}
-function cmpSummaryText(x,unit){
- const rows=appraisalsFor(x);if(!rows.length)return '';
- const best=rows[0];const bestTxt=best.mn!==best.mx?yen(best.mn)+'〜'+yen(best.mx):yen(best.mx);
- return ' ／ 他店の査定：最高 '+bestTxt+'（'+best.store+'）'+(unit>=best.mx?'・いちばん高く売れた':'');
+ return '<div class="apprList saleAppr"><div class="apprHead">他の店の査定（'+new Set(rows.map(r=>r.store)).size+'店）</div>'+rows.map(r=>'<div class="apprRow"><span class="apprStore">'+esc(r.store)+xBtnHTML(r.store)+(r.date?' <span class="apprDate">'+esc(fmtDate(r.date))+'の査定</span>':'')+'</span><span class="apprVal">'+yen(r.price)+'</span></div>').join('')+'</div>';
 }
 function renderSales(){
  const saleRows=sales.filter(x=>!isExpense(x));
@@ -793,11 +765,11 @@ function renderSales(){
  const monthRows=saleRows.filter(x=>String(x.sold_at||'').startsWith(ym));
  salesMonth.textContent='今月（'+(nowD.getMonth()+1)+'月）の売上 '+yen(monthRows.reduce((s,x)=>s+(+x.amount||0),0))+'・'+monthRows.length+'件';
  const visits=groupVisits(saleRows);
- salesByVisit.innerHTML=visits.length?visits.map((v,vi)=>`<details class="visitCard" id="visit-${esc(v.day)}-${esc(v.ch)}"${vi===0?' open':''}><summary class="toggleSum"><span class="visitTop"><span class="visitDate">${esc(fmtDay(v.day))}</span><span class="sumState"></span><span class="chev" aria-hidden="true">▼</span></span><span class="visitStore">${esc(v.ch)}${xChipHTML(v.ch)}</span><span class="visitBottom"><span class="visitSub">${v.rows.length}件・${v.qty}点${storeAreaOf(v.ch)?' ／ '+esc(storeAreaOf(v.ch)):''}</span><span class="visitAmt">${yen(v.amount)}</span></span></summary><div class="visitBody">${v.rows.slice().sort((a,b)=>(+b.amount||0)-(+a.amount||0)).map(x=>{const u=(+x.quantity||1)?Math.round((+x.amount||0)/(+x.quantity||1)):(+x.amount||0);return `<div class="visitItemWrap"><div class="visitItem">${saleThumbHTML(x,'viThumb')}<span class="viName">${esc(x.item_name||'商品名未記録')}${(+x.quantity||1)>1?' ×'+(+x.quantity||1):''}</span><span class="viAmt">${yen(x.amount)}</span></div>${cmpSummaryHTML(x,u)}</div>`;}).join('')}</div></details>`).join(''):'<p class="note">売却記録はまだありません。</p>';
+ salesByVisit.innerHTML=visits.length?visits.map((v,vi)=>`<details class="visitCard" id="visit-${esc(v.day)}-${esc(v.ch)}"${vi===0?' open':''}><summary class="toggleSum"><span class="visitTop"><span class="visitDate">${esc(fmtDay(v.day))}</span><span class="sumState"></span><span class="chev" aria-hidden="true">▼</span></span><span class="visitStore">${esc(v.ch)}${xChipHTML(v.ch)}</span><span class="visitBottom"><span class="visitSub">${v.rows.length}件・${v.qty}点${storeAreaOf(v.ch)?' ／ '+esc(storeAreaOf(v.ch)):''}</span><span class="visitAmt">${yen(v.amount)}</span></span></summary><div class="visitBody">${v.rows.slice().sort((a,b)=>(+b.amount||0)-(+a.amount||0)).map(x=>{const u=(+x.quantity||1)?Math.round((+x.amount||0)/(+x.quantity||1)):(+x.amount||0);return `<div class="visitItemWrap"><div class="visitItem">${saleThumbHTML(x,'viThumb')}<span class="viName">${esc(x.item_name||'商品名未記録')}${(+x.quantity||1)>1?' ×'+(+x.quantity||1):''}</span><span class="viAmt">${yen(x.amount)}</span></div>${saleApprListHTML(x)}</div>`;}).join('')}</div></details>`).join(''):'<p class="note">売却記録はまだありません。</p>';
  const byItem=aggregateSales(x=>x.item_name||'商品名未記録',saleRows);
  const itemMeta={};saleRows.forEach(x=>{const k=x.item_name||'商品名未記録';const m=itemMeta[k]||(itemMeta[k]={chs:new Set(),last:'',sample:x,best:null,bestU:-1});m.chs.add(x.channel||'');if(String(x.sold_at||'')>String(m.last))m.last=x.sold_at||'';const u=(+x.quantity||1)?(+x.amount||0)/(+x.quantity||1):(+x.amount||0);if(u>m.bestU){m.best=x;m.bestU=u;}});
  const topItems=byItem.slice(0,30);const itemMax=topItems.length?topItems[0].amount:1;
- salesByItem.innerHTML=topItems.length?topItems.map((r,i)=>{const m=itemMeta[r.name];return `<div class="aggRow itemRow" onclick="jumpToSaleDetail('${esc(r.name).replace(/'/g,"\\'")}')"><span class="aggName"><span class="rank${i<3?' top':''}">${i+1}</span>${saleThumbHTML(m.sample,'rankThumb')}<span>${esc(r.name)}<span class="meta"> ${r.qty}点・${[...m.chs].filter(Boolean).join('／')} ／ 最終 ${esc(fmtDay(m.last))}${cmpSummaryText(m.best,Math.round(m.bestU||0))} ／ タップで詳細</span></span></span><span class="aggAmt">${yen(r.amount)}</span><span class="aggBar" aria-hidden="true"><i style="width:${Math.max(2,Math.round(r.amount/itemMax*100))}%"></i></span></div>`;}).join('')+(byItem.length>30?`<p class="note">ほか${byItem.length-30}件は「売ったもの詳細」でボタンから絞り込めます。</p>`:''):'<p class="note">売却記録はまだありません。</p>';
+ salesByItem.innerHTML=topItems.length?topItems.map((r,i)=>{const m=itemMeta[r.name];return `<div class="itemRowWrap"><div class="aggRow itemRow" onclick="jumpToSaleDetail('${esc(r.name).replace(/'/g,"\\'")}')"><span class="aggName"><span class="rank${i<3?' top':''}">${i+1}</span>${saleThumbHTML(m.sample,'rankThumb')}<span>${esc(r.name)}<span class="meta"> ${r.qty}点・${[...m.chs].filter(Boolean).join('／')} ／ 最終 ${esc(fmtDay(m.last))} ／ タップで詳細</span></span></span><span class="aggAmt">${yen(r.amount)}</span><span class="aggBar" aria-hidden="true"><i style="width:${Math.max(2,Math.round(r.amount/itemMax*100))}%"></i></span></div>${saleApprListHTML(m.sample)}</div>`;}).join('')+(byItem.length>30?`<p class="note">ほか${byItem.length-30}件は「売ったもの詳細」でボタンから絞り込めます。</p>`:''):'<p class="note">売却記録はまだありません。</p>';
  const soldStores=aggregateSales(x=>x.channel||'売却先未記録',saleRows);
  const lastMap={};saleRows.forEach(x=>{const c=x.channel||'売却先未記録';if(!lastMap[c]||String(x.sold_at||'')>lastMap[c])lastMap[c]=x.sold_at||'';});
  const storeRows=soldStores.map(r=>({name:r.name,area:storeAreaOf(r.name),sold:true,amount:r.amount,count:r.count,qty:r.qty,date:lastMap[r.name]||''}));
@@ -830,7 +802,7 @@ function renderSales(){
  const saleRowHTML=x=>{
   const q=+x.quantity||1;const unit=q?Math.round((+x.amount||0)/q):(+x.amount||0);
   const dn=displaySaleNotes(x);
-  return `<div class="saleDetail"><div class="saleMain">${saleThumbHTML(x,'saleThumb')}<div class="saleInfo"><div class="saleTop"><b>${esc(x.item_name||'商品名未記録')}</b><span class="saleAmt">${yen(x.amount)}</span></div><div class="meta"><span class="badge">${esc(saleCategory(x)==='カード'?'シングル':saleCategory(x))}</span> ${esc(x.sold_at||'日付未記録')} ／ ${esc(x.channel||'売却先未記録')} ／ ${q}個 ／ 単価 ${yen(unit)}${dn?' ／ '+esc(dn):''}</div></div></div>${x.receipt_url?`<img src="${esc(x.receipt_url)}" alt="レシート" loading="lazy" onclick="showPhoto(this.src)" style="width:72px;height:72px;object-fit:cover;border-radius:10px;border:2px solid #94a3b8;cursor:pointer;margin-top:8px"><div class="meta">レシート写真（タップで拡大）</div>`:''}${cmpSummaryHTML(x,unit)}${cmpHTML(x,unit)}</div>`;
+  return `<div class="saleDetail"><div class="saleMain">${saleThumbHTML(x,'saleThumb')}<div class="saleInfo"><div class="saleTop"><b>${esc(x.item_name||'商品名未記録')}</b><span class="saleAmt">${yen(x.amount)}</span></div><div class="meta"><span class="badge">${esc(saleCategory(x)==='カード'?'シングル':saleCategory(x))}</span> ${esc(x.sold_at||'日付未記録')} ／ ${esc(x.channel||'売却先未記録')} ／ ${q}個 ／ 単価 ${yen(unit)}${dn?' ／ '+esc(dn):''}</div></div></div>${x.receipt_url?`<img src="${esc(x.receipt_url)}" alt="レシート" loading="lazy" onclick="showPhoto(this.src)" style="width:72px;height:72px;object-fit:cover;border-radius:10px;border:2px solid #94a3b8;cursor:pointer;margin-top:8px"><div class="meta">レシート写真（タップで拡大）</div>`:''}${saleApprListHTML(x)}</div>`;
  };
  if(salesSortMode==='amount'){
   salesList.innerHTML=list.length?list.slice().sort((a,b)=>(+b.amount||0)-(+a.amount||0)).map(saleRowHTML).join(''):(saleRows.length?'条件に合う売却記録はありません。':'売却記録はまだありません。');
@@ -846,8 +818,6 @@ window.clearSalesCardFilter=()=>{salesCardFilter='';renderSales();};
 window.showPhoto=src=>{photoModalImg.src=src;photoModal.classList.remove('hidden');};
 window.jumpToId=id=>{const el=document.getElementById(id);if(el)el.scrollIntoView({behavior:'smooth',block:'start'});};
 window.openPanel=id=>{const el=document.getElementById(id);if(el){el.open=true;el.scrollIntoView({behavior:'smooth',block:'start'});}};
-window.goSalesSection=id=>{switchTab('sales');setTimeout(()=>jumpToId(id),80);};
-window.goSalesPanel=id=>{switchTab('sales');setTimeout(()=>openPanel(id),80);};
 window.jumpToVisit=(day,ch)=>{const el=document.getElementById('visit-'+day+'-'+ch);if(el){el.open=true;el.scrollIntoView({behavior:'smooth',block:'start'});}};
 window.jumpToSaleDetail=name=>{salesCardFilter=name;const s=document.getElementById('salesSearch');if(s)s.value='';const p=document.getElementById('salesDetailPanel');if(p)p.open=true;renderSales();if(p)p.scrollIntoView({behavior:'smooth',block:'start'});};
 photoModalClose.onclick=()=>photoModal.classList.add('hidden');
