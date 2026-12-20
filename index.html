@@ -219,6 +219,9 @@ button.storeVisitRow{cursor:pointer}
 .badge.nosale{background:#fee2e2;color:#7f1d1d}
 .wideBtn{width:100%;padding:var(--s3)}
 .quickNav{display:grid;grid-template-columns:1fr 1fr;gap:var(--s2);margin:0 0 var(--s4)}
+.topNav{display:grid;grid-template-columns:repeat(3,1fr);gap:var(--s2);margin:0 0 var(--s4)}
+.topNav button{padding:var(--s3) var(--s2);font-size:16px}
+@media(max-width:700px){.topNav{grid-template-columns:repeat(2,1fr)}}
 .quickNav button{padding:var(--s3);font-size:16px}
 </style></head><body>
 <div id="authChecking" class="note" style="max-width:440px;margin:10vh auto;padding:0 16px" role="status">ログイン状態を確認中…</div>
@@ -235,6 +238,14 @@ button.storeVisitRow{cursor:pointer}
 <div id="app" class="hidden">
 <header><div><h1>ポケカ価格比較システム</h1><div class="sub" id="who"></div></div><button class="ghost" id="hamburger" aria-label="メニューを開く">☰</button></header>
 <main>
+<nav class="topNav" aria-label="見たい情報への近道">
+<button onclick="switchTab('sales')">✓ 売った記録</button>
+<button onclick="goSalesSection('salesByVisitSec')">お店ごとの売上</button>
+<button onclick="goSalesPanel('salesItemPanel')">カードごとの売上</button>
+<button onclick="goSalesSection('salesStoresSec')">行ったお店</button>
+<button onclick="switchTab('inventory')">▦ 在庫を見る</button>
+<button onclick="switchTab('price')">¥ 価格比較</button>
+</nav>
 <section class="tabpage active" id="tab-inventory">
 <div class="controls">
 <input id="q" placeholder="検索" aria-label="検索">
@@ -431,6 +442,7 @@ async function load(){resultCount&&(resultCount.textContent='読み込み中…'
  maybeApplyKfixChannel();
  maybeApplyKfixChannelV3();
  maybeApplyRepairYodobashiBox();
+ maybeApplyBoxImgFix();
 }
 function shopRange(it){
  const ps=storePrices.filter(p=>p.item_id===it.id&&p.buy_price!=null).map(p=>p.buy_price);
@@ -760,6 +772,8 @@ document.getElementById('salesSearch').oninput=renderSales;
 window.showPhoto=src=>{photoModalImg.src=src;photoModal.classList.remove('hidden');};
 window.jumpToId=id=>{const el=document.getElementById(id);if(el)el.scrollIntoView({behavior:'smooth',block:'start'});};
 window.openPanel=id=>{const el=document.getElementById(id);if(el){el.open=true;el.scrollIntoView({behavior:'smooth',block:'start'});}};
+window.goSalesSection=id=>{switchTab('sales');setTimeout(()=>jumpToId(id),80);};
+window.goSalesPanel=id=>{switchTab('sales');setTimeout(()=>openPanel(id),80);};
 window.jumpToVisit=(day,ch)=>{const el=document.getElementById('visit-'+day+'-'+ch);if(el){el.open=true;el.scrollIntoView({behavior:'smooth',block:'start'});}};
 window.jumpToSaleDetail=name=>{const s=document.getElementById('salesSearch');if(s)s.value=name;const p=document.getElementById('salesDetailPanel');if(p)p.open=true;renderSales();if(p)p.scrollIntoView({behavior:'smooth',block:'start'});};
 photoModalClose.onclick=()=>photoModal.classList.add('hidden');
@@ -2755,6 +2769,58 @@ async function runPcSaleApply(){
   return true;
  }catch(err){
   setApplyStatus('ポケチョップ立川売却の反映に失敗しました。\n'+(err&&err.message?err.message:String(err))+'\n同じURLをもう一度開くと、不足分だけ再試行します。',false);
+  return false;
+ }
+}
+
+// 2026-12-20 BOX写真の差し替え（単品パック写真→箱全体の写真）と、写真が無かったハドウシーカーへの追加。
+// ログイン済みで ?apply=boximg-fix-20261220-v2 を開くと実行する。フラグ 'pc-boximg-20261220' は成功時にだけ立てる。
+// 画像はポケモンセンターオンライン公式商品ページのBOX商品画像（Lサイズ）。目標URLと違う行だけ更新する冪等実装。
+const BI_APPLY_PARAM='boximg-fix-20261220-v2';
+const BI_MARKER='[BOX写真差替20261220]';
+const BI_DONE_FLAG='pc-boximg-20261220';
+const BI_MAP={"ロケット団の栄光": "https://www.pokemoncenter-online.com/a/img/item/9900000006037/L/f0356a166399a572a0f0b8e6a943706fc4e6fc7e10153ff15def851b02c1605c.jpg", "テラスタルフェスex": "https://www.pokemoncenter-online.com/a/img/item/9900000006167/L/54c74ab87f4a67eea2c4413e5992b968bf296552add8b3fac89a52c188fc9c8f.jpg", "熱風のアリーナ": "https://www.pokemoncenter-online.com/a/img/item/9900000006013/L/6007abbf0926f8f06057791650cd023ddfc02f222e454c5ca39cfdc96ac13439.jpg", "ホワイトフレア": "https://www.pokemoncenter-online.com/a/img/item/9900000006075/L/c0bfdb4c1b5fdf12aed9e7a7c56f6be3ec28fe793276b67009358a560346b492.jpg", "インフェルノX": "https://www.pokemoncenter-online.com/a/img/item/9900000006679/L/07cc7d6af3c7f143a77bf7feb4770865c2b8489a6544100388ba241181fade3c.jpg", "ストームエメラルダ": "https://www.pokemoncenter-online.com/a/img/item/9900000008109/L/79cb23cc289df425883db9008e8c683af49b12216b77597db8091995af8153b2.jpg", "ハドウシーカー": "https://www.pokemoncenter-online.com/a/img/item/9900000008482/L/130fa0a4d4e21aa659ff8ce54e2985d7297658af4548f9b05176dffe8b16d856.jpg", "MEGAドリームex": "https://www.pokemoncenter-online.com/a/img/item/9900000006808/L/cab2ab7441ecb55537d80644621511575fb6e48d9878ab2adc69d5450a02aaac.jpg", "アビスアイ": "https://www.pokemoncenter-online.com/a/img/item/9900000007904/L/25804240d1f978d11782e8cfd341d69db8e9adfaac8ccf091c9e65f66e1d436c.jpg", "ニンジャスピナー": "https://www.pokemoncenter-online.com/a/img/item/9900000007898/L/68a9eb0493fb2904bae8f65db8be43aa7c3005e68604a25ab3cd20bcb2607616.jpg", "ムニキスゼロ": "https://www.pokemoncenter-online.com/a/img/item/9900000007003/L/d67240ed3d30c74e8ea9ac0eebad8dcbef3d612363a85bdb9ce913c0591fdd15.jpg", "メガシンフォニア": "https://www.pokemoncenter-online.com/a/img/item/9900000006228/L/2fa08cd5c56f7ea18fc087808e6287e2dd6b8f2d0289b72fe9950ee40540e029.jpg"};
+let biApplyStarted=false;
+async function maybeApplyBoxImgFix(){
+ if(biApplyStarted)return;
+ if(new URLSearchParams(location.search).get('apply')!==BI_APPLY_PARAM)return;
+ if(!user)return;
+ if(localStorage.getItem(BI_DONE_FLAG))return;
+ biApplyStarted=true;
+ const ok=await runBoxImgFix();
+ if(ok)localStorage.setItem(BI_DONE_FLAG,'1');
+}
+async function runBoxImgFix(){
+ try{
+  setApplyStatus('BOXの写真を差し替えています…');
+  const {data:allItems,error}=await sb.from('items').select('*');
+  if(error)throw error;
+  const norm=s=>String(s||'').replace(/\s*(BOX|ボックス)\s*$/,'').trim();
+  const targets=new Map(Object.entries(BI_MAP).map(([k,v])=>[norm(k),{name:k,url:v}]));
+  let changed=0;const changedNames=[];
+  for(const it of (allItems||[])){
+   const t=targets.get(norm(it.name));
+   if(!t)continue;
+   if(it.image_url===t.url)continue;
+   const {error:upErr}=await sb.from('items').update({image_url:t.url,updated_by:user.email}).eq('id',it.id);
+   if(upErr)throw upErr;
+   changed++;changedNames.push(it.name);
+  }
+  const missing=[...targets.values()].map(t=>t.name).filter(n=>!(allItems||[]).some(it=>norm(it.name)===norm(n)));
+  const {data:after,error:afterErr}=await sb.from('items').select('*');
+  if(afterErr)throw afterErr;
+  const noPhoto=(after||[]).filter(it=>!it.image_url).map(it=>it.name);
+  const {data:logs}=await sb.from('activity').select('*').eq('action','写真差替').like('detail','%'+BI_MARKER+'%');
+  if(changed&&!(logs||[]).length){
+   const {error:logErr}=await sb.from('activity').insert({actor:user.email,action:'写真差替',detail:'BOX写真差替 '+changed+'件 '+BI_MARKER+' '+changedNames.join('、')});
+   if(logErr)throw logErr;
+  }
+  history.replaceState(null,'',location.pathname+location.hash);
+  await load();
+  setApplyStatus('反映完了：BOX写真の差し替え '+changed+'件'+(changedNames.length?'（'+changedNames.join('、')+'）':'')+'\n写真がまだ無いアイテム：'+(noPhoto.length?noPhoto.join('、'):'なし')+(missing.length?'\n在庫に見つからなかった商品：'+missing.join('、'):''),true);
+  return true;
+ }catch(err){
+  setApplyStatus('BOX写真の差し替えに失敗しました。\n'+(err&&err.message?err.message:String(err))+'\n同じURLをもう一度開くと再試行します。',false);
   return false;
  }
 }
