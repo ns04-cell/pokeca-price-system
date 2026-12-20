@@ -453,7 +453,7 @@ async function load(){resultCount&&(resultCount.textContent='読み込み中…'
  maybeApplyBoxImgFix();
  maybeApplyHadouImgFix();
  maybeApplyYanoguchiExpense();
- maybeApplyEeveeStarter();
+ maybeApplyStarterFixAdd();
 }
 function shopRange(it){
  const ps=storePrices.filter(p=>p.item_id===it.id&&p.buy_price!=null).map(p=>p.buy_price);
@@ -2977,53 +2977,78 @@ return false;
 }
 
 
-// 2026-12-20 スターターセットex イーブイex（未開封×1）を在庫へ新規登録するURL。
-// ログイン済みで?apply=eevee-starter-add-20261220-v2 を開くと実行する。フラグ 'pc-eevee-starter-add-20261220' は成功時にだけ立てる。
-// 2026-12-16 TSUTAYA千歳烏山店の福袋（15,000円）の中身として入手し、在庫未登録だったもの。
-// 再実行しても二重登録しない（名前の完全一致と notes のマーカーで判定）。
-const EEVEE_APPLY_PARAM='eevee-starter-add-20261220-v2';
-const EEVEE_MARKER='[イーブイexスターター登録20261220]';
-const EEVEE_DONE_FLAG='pc-eevee-starter-add-20261220';
-const EEVEE_ITEM={name:'スターターセットex イーブイex',category:'デッキ',quantity:1,code:'local-starter-eevee',condition:'未開封',set_name:'スターターセットex イーブイex',image_url:'https://www.pokemon-card.com/ex/me/assets/images/deck_pkg-ylw-m0te1g6j.png'};
-let eeveeApplyStarted=false;
-async function maybeApplyEeveeStarter(){
-if(eeveeApplyStarted)return;
-if(new URLSearchParams(location.search).get('apply')!==EEVEE_APPLY_PARAM)return;
+// 2026-12-20 イーブイexスターター行の修正＋スターターセットMEGA メガゲンガーex×3の登録を行うURL。
+// ログイン済みで?apply=starter-fix-add-20261220-v2 を開くと実行する。フラグ 'pc-starter-fix-add-20261220' は成功時にだけ立てる。
+// イーブイ分：既存行「イーブイ スターターセットex」（数量1）を正式表記「スターターセットex イーブイex」に直し、
+// 種別デッキ・状態未開封に統一し、入手経緯（福袋）を notes に追記する。在庫点数は増やさない。
+// ゲンガー分：未登録だった「スターターセットMEGA メガゲンガーex」（未開封×3）を新規登録する。
+// どちらも冪等（マーカーで判定）。イーブイの対象行が1件でない場合は何も書かずに中止する。
+const SFIX_APPLY_PARAM='starter-fix-add-20261220-v2';
+const SFIX_FIX_MARKER='[イーブイexスターター修正20261220]';
+const SFIX_ADD_MARKER='[メガゲンガーexスターター登録20261220]';
+const SFIX_DONE_FLAG='pc-starter-fix-add-20261220';
+const SFIX_FORMAL_NAME='スターターセットex イーブイex';
+const SFIX_ACQUIRED_NOTE='2026-12-16 TSUTAYA千歳烏山店のポケモンカード福袋（15,000円）の中身として入手（2026-12-20本人確認）';
+const SFIX_GENGAR_ITEM={name:'スターターセットMEGA メガゲンガーex',category:'デッキ',quantity:3,code:'local-mega-gengar',condition:'未開封',set_name:'スターターセットMEGA メガゲンガーex',image_url:'https://www.pokemon-card.com/products/2025/images/MBG.jpg'};
+let sfixApplyStarted=false;
+async function maybeApplyStarterFixAdd(){
+if(sfixApplyStarted)return;
+if(new URLSearchParams(location.search).get('apply')!==SFIX_APPLY_PARAM)return;
 if(!user)return;
-if(localStorage.getItem(EEVEE_DONE_FLAG))return;
-eeveeApplyStarted=true;
-const ok=await runEeveeStarterAdd();
-if(ok)localStorage.setItem(EEVEE_DONE_FLAG,'1');
+if(localStorage.getItem(SFIX_DONE_FLAG))return;
+sfixApplyStarted=true;
+const ok=await runStarterFixAdd();
+if(ok)localStorage.setItem(SFIX_DONE_FLAG,'1');
 }
-async function runEeveeStarterAdd(){
+async function runStarterFixAdd(){
 try{
-setApplyStatus('スターターセットex イーブイex を在庫に登録しています…');
-const {data:existing,error:selErr}=await sb.from('items').select('*').eq('name',EEVEE_ITEM.name);
-if(selErr)throw selErr;
-const dup=(existing||[]).filter(x=>String(x.code||'')===EEVEE_ITEM.code||String(x.notes||'').includes('イーブイexスターター登録20261220'));
-let inserted=false;
-if(!dup.length){
-if((existing||[]).length)throw new Error('同じ名前の在庫が既にありますが、今回の登録分とは確認できませんでした。二重登録を避けるため中止します。');
-const {error:insErr}=await sb.from('items').insert({name:EEVEE_ITEM.name,category:EEVEE_ITEM.category,code:EEVEE_ITEM.code,is_psa:false,quantity:EEVEE_ITEM.quantity,condition:EEVEE_ITEM.condition,set_name:EEVEE_ITEM.set_name,image_url:EEVEE_ITEM.image_url,notes:'2026-12-16 TSUTAYA千歳烏山店の福袋（15,000円）の中身として入手。在庫未登録のため追加 '+EEVEE_MARKER,updated_by:user.email});
-if(insErr)throw insErr;
-inserted=true;
-await sb.from('activity').insert({actor:user.email,action:'追加',detail:EEVEE_ITEM.name+' ×1（福袋の中身・在庫未登録分） '+EEVEE_MARKER});
-}
-const {data:after,error:afterErr}=await sb.from('items').select('*').eq('name',EEVEE_ITEM.name);
-if(afterErr)throw afterErr;
-const marked=(after||[]).filter(x=>String(x.notes||'').includes('イーブイexスターター登録20261220'));
-if(marked.length!==1)throw new Error('登録後の確認で対象が'+marked.length+'件でした（1件のはずです）。');
-const row=marked[0];
-if(+row.quantity!==1||row.category!=='デッキ'||row.condition!=='未開封')throw new Error('登録内容が想定と違います: 数量'+row.quantity+'／種別'+row.category+'／状態'+row.condition);
-const {data:allItems,error:allErr}=await sb.from('items').select('quantity');
+setApplyStatus('スターターセットex イーブイex の修正と、スターターセットMEGA メガゲンガーex の登録をしています…');
+// まず対象行を特定する（書き込みはまだしない）
+const {data:all,error:allErr}=await sb.from('items').select('*');
 if(allErr)throw allErr;
-const stock=(allItems||[]).reduce((a,x)=>a+(+x.quantity||0),0);
+const targets=(all||[]).filter(x=>String(x.name||'').includes('イーブイ')&&String(x.name||'').includes('スターター')&&+x.quantity===1);
+if(targets.length!==1)throw new Error('対象のイーブイのスターター行が'+targets.length+'件でした（1件のはずです）。安全のため中止します。');
+const row=targets[0];
+// 1) イーブイ行の修正（未修正のときだけ）
+let fixed=false;
+const alreadyFixed=row.name===SFIX_FORMAL_NAME&&String(row.notes||'').includes('イーブイexスターター修正20261220');
+if(!alreadyFixed){
+let notes=String(row.notes||'');
+if(!notes.includes('福袋'))notes=(notes?notes+'　':'')+SFIX_ACQUIRED_NOTE;
+notes=(notes?notes+'　':'')+SFIX_FIX_MARKER;
+const {error:upErr}=await sb.from('items').update({name:SFIX_FORMAL_NAME,category:'デッキ',condition:'未開封',set_name:SFIX_FORMAL_NAME,notes:notes,updated_by:user.email}).eq('id',row.id);
+if(upErr)throw upErr;
+fixed=true;
+await sb.from('activity').insert({actor:user.email,action:'修正',detail:'イーブイ スターターセットex → スターターセットex イーブイex（名称正式化・種別デッキ・状態未開封・入手経緯追記） '+SFIX_FIX_MARKER});
+}
+// 2) メガゲンガーex×3 の新規登録（未登録のときだけ）
+const {data:gex,error:gErr}=await sb.from('items').select('*').eq('name',SFIX_GENGAR_ITEM.name);
+if(gErr)throw gErr;
+const gMarked=(gex||[]).filter(x=>String(x.code||'')===SFIX_GENGAR_ITEM.code||String(x.notes||'').includes('メガゲンガーexスターター登録20261220'));
+let added=false;
+if(!gMarked.length){
+if((gex||[]).length)throw new Error('スターターセットMEGA メガゲンガーex と同じ名前の在庫が既にありますが、今回の登録分とは確認できませんでした。二重登録を避けるため中止します。');
+const {error:insErr}=await sb.from('items').insert({name:SFIX_GENGAR_ITEM.name,category:SFIX_GENGAR_ITEM.category,code:SFIX_GENGAR_ITEM.code,is_psa:false,quantity:SFIX_GENGAR_ITEM.quantity,condition:SFIX_GENGAR_ITEM.condition,set_name:SFIX_GENGAR_ITEM.set_name,image_url:SFIX_GENGAR_ITEM.image_url,notes:'本人の「明日から売りに行くリスト（更新版）」に含まれた未登録分として登録 '+SFIX_ADD_MARKER,updated_by:user.email});
+if(insErr)throw insErr;
+added=true;
+await sb.from('activity').insert({actor:user.email,action:'追加',detail:SFIX_GENGAR_ITEM.name+' ×3（未登録分） '+SFIX_ADD_MARKER});
+}
+// 3) 反映後の確認
+const {data:verify,error:vErr}=await sb.from('items').select('*');
+if(vErr)throw vErr;
+const vRow=(verify||[]).find(x=>x.id===row.id);
+if(!vRow)throw new Error('修正後のイーブイ行が見つかりませんでした。');
+if(vRow.name!==SFIX_FORMAL_NAME||vRow.category!=='デッキ'||vRow.condition!=='未開封'||+vRow.quantity!==1||!String(vRow.notes||'').includes('イーブイexスターター修正20261220'))throw new Error('イーブイ行の修正内容が想定と違います: '+vRow.name+'／'+vRow.category+'／'+vRow.condition+'／数量'+vRow.quantity);
+const vG=(verify||[]).filter(x=>String(x.notes||'').includes('メガゲンガーexスターター登録20261220'));
+if(vG.length!==1||+vG[0].quantity!==3)throw new Error('メガゲンガーexの登録確認が合いません: '+vG.length+'件');
+const stock=(verify||[]).reduce((a,x)=>a+(+x.quantity||0),0);
+if(stock!==1541)throw new Error('在庫合計が想定と違います: '+stock+'点（1,541点のはずです）。');
 history.replaceState(null,'',location.pathname+location.hash);
 await load();switchTab('inventory');
-setApplyStatus((inserted?'登録完了':'登録済みでした（再登録はしていません）')+'：スターターセットex イーブイex（デッキ・未開封）×1 を在庫に入れました\n在庫合計 '+stock.toLocaleString()+'点',true);
+setApplyStatus('反映完了：'+(fixed?'スターターセットex イーブイex の名称・種別・状態を修正しました':'イーブイexは修正済みでした')+'／'+(added?'スターターセットMEGA メガゲンガーex（未開封）×3 を在庫に登録しました':'メガゲンガーexは登録済みでした')+'\n在庫合計 '+stock.toLocaleString()+'点',true);
 return true;
 }catch(err){
-setApplyStatus('スターターセットex イーブイex の在庫登録に失敗しました。\n'+(err&&err.message?err.message:String(err))+'\n同じURLをもう一度開くと再試行します（二重登録はしません）。',false);
+setApplyStatus('スターターセットの修正・登録に失敗しました。\n'+(err&&err.message?err.message:String(err))+'\n同じURLをもう一度開くと再試行します（済んだ分はやり直しません）。',false);
 return false;
 }
 }
