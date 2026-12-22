@@ -3827,7 +3827,7 @@ async function maybeApplyAkibaFix20261222(){
 
   await sec('ストームエメラルダ',async()=>{
    const x=sales.find(x=>x.sold_at==='2026-12-22'&&x.channel==='スニダントレカ秋葉原店'&&/ストエム|ストームエメラルダ/.test(x.item_name||''));
-   if(!x){say('ストームエメラルダ: 対象の売却レコードが見つからず保留');return;}
+   if(!x){errs.push('ストームエメラルダ: 対象の売却レコードなし（先に snkrdunk-sale-20261222-v1 の実行が必要）');say('ストームエメラルダ: 対象の売却レコードが見つからず保留');return;}
    const pr=storePrices.find(pr=>pr.store_name==='スニダントレカ秋葉原店'&&/\[査定20261222-スニダン#9\]/.test(pr.source||''));
    if(/ストームエメラルダ/.test(x.item_name||'')){say('ストームエメラルダ BOX: 訂正済みのためスキップ');return;}
    const it=await relinkSalePrice(x,pr,'ストームエメラルダ','M6',c=>({name:'ストームエメラルダ',category:'BOX',set_name:'MEGA 拡張パック',code:c.code||'M6',image_url:c.image_url||AKFIX_IMG['ストームエメラルダ|'],notes:((c.notes||'')+'／2026-12-22本人訂正: シングルではなく未開封BOX').replace(/^／/,'')}));
@@ -3839,7 +3839,7 @@ async function maybeApplyAkibaFix20261222(){
 
   await sec('ニンフィアV',async()=>{
    const x=sales.find(x=>x.sold_at==='2026-12-22'&&x.channel==='スニダントレカ秋葉原店'&&/ニンフィアV/.test(x.item_name||'')&&(+x.amount||0)===7000);
-   if(!x){say('ニンフィアV: 対象の売却レコードが見つからず保留');return;}
+   if(!x){errs.push('ニンフィアV: 対象の売却レコードなし（先に snkrdunk-sale-20261222-v1 の実行が必要）');say('ニンフィアV: 対象の売却レコードが見つからず保留');return;}
    const pr=storePrices.find(pr=>pr.store_name==='スニダントレカ秋葉原店'&&/\[査定20261222-スニダン#8\]/.test(pr.source||''));
    if(/083\/069/.test(x.notes||'')){say('ニンフィアV SR[SA]: 訂正済みのためスキップ');return;}
    await relinkSalePrice(x,pr,'ニンフィアV','S6a 083/069',c=>({code:'S6a 083/069',notes:((c.notes||'')+'／ニンフィアV SR［SA］（イーブイヒーローズ）S6a 083/069。2026-12-22本人確認済み').replace(/^／/,'')}));
@@ -3850,7 +3850,7 @@ async function maybeApplyAkibaFix20261222(){
 
   await sec('ゲッコウガex',async()=>{
    const x=sales.find(x=>x.sold_at==='2026-12-22'&&x.channel==='スニダントレカ秋葉原店'&&/ゲッコウガ/.test(x.item_name||'')&&(+x.amount||0)===15000);
-   if(!x){say('ゲッコウガex: 対象の売却レコードが見つからず保留');return;}
+   if(!x){errs.push('ゲッコウガex: 対象の売却レコードなし（先に snkrdunk-sale-20261222-v1 の実行が必要）');say('ゲッコウガex: 対象の売却レコードが見つからず保留');return;}
    const pr=storePrices.find(pr=>pr.store_name==='スニダントレカ秋葉原店'&&/\[査定20261222-スニダン#3\]/.test(pr.source||''));
    if(/ゲッコウガex SAR/.test(x.item_name||'')&&/090\/066/.test(x.notes||'')){say('ゲッコウガex SAR: 訂正済みのためスキップ');return;}
    let target=findTarget('ゲッコウガex','SV5a 090/066');
@@ -3869,7 +3869,7 @@ async function maybeApplyAkibaFix20261222(){
 
   await sec('デデンネGX',async()=>{
    const x=sales.find(x=>x.sold_at==='2026-12-22'&&x.channel==='スニダントレカ秋葉原店'&&/デデンネ/.test(x.item_name||''));
-   if(!x){say('デデンネGX: 対象の売却レコードが見つからず保留');return;}
+   if(!x){errs.push('デデンネGX: 対象の売却レコードなし（先に snkrdunk-sale-20261222-v1 の実行が必要）');say('デデンネGX: 対象の売却レコードが見つからず保留');return;}
    const pr=storePrices.find(pr=>pr.store_name==='スニダントレカ秋葉原店'&&/\[査定20261222-スニダン#4\]/.test(pr.source||''));
    if(/175\/173/.test(x.notes||'')&&!/200\/173/.test(x.notes||'')){say('デデンネGX: 訂正済みのためスキップ');return;}
    await relinkSalePrice(x,pr,'デデンネGX','SM12a 175/173',c=>({code:'SM12a 175/173',notes:((c.notes||'')+'／型番訂正 2026-12-22: 200/173は溶接工SRの番号。デデンネGX SR［SA］は SM12a 175/173').replace(/^／/,'')}));
@@ -3880,7 +3880,7 @@ async function maybeApplyAkibaFix20261222(){
 
   await sec('ヤドン&コダックGX',async()=>{
    const x=sales.find(x=>x.sold_at==='2026-12-22'&&x.channel==='スニダントレカ秋葉原店'&&/ヤドン/.test(x.item_name||''));
-   if(!x){say('ヤドン&コダックGX: 対象が見つからず保留');return;}
+   if(!x){errs.push('ヤドン&コダックGX: 対象なし（先に snkrdunk-sale-20261222-v1 の実行が必要）');say('ヤドン&コダックGX: 対象が見つからず保留');return;}
    const pr=storePrices.find(pr=>pr.store_name==='スニダントレカ秋葉原店'&&/\[査定20261222-スニダン#11\]/.test(pr.source||''));
    if(/011\/094/.test(x.notes||'')){say('ヤドン&コダックGX: 訂正済みのためスキップ');return;}
    await relinkSalePrice(x,pr,'ヤドン&コダックGX','SM11 011/094',c=>({code:'SM11 011/094',notes:((c.notes||'')+'／型番補完 2026-12-22: SM11 011/094（RR）').replace(/^／/,'')}));
@@ -3891,7 +3891,7 @@ async function maybeApplyAkibaFix20261222(){
 
   await sec('スカル団のしたっぱ',async()=>{
    const x=sales.find(x=>x.sold_at==='2026-12-22'&&x.channel==='スニダントレカ秋葉原店'&&/スカル団/.test(x.item_name||''));
-   if(!x){say('スカル団のしたっぱ: 対象が見つからず保留');return;}
+   if(!x){errs.push('スカル団のしたっぱ: 対象なし（先に snkrdunk-sale-20261222-v1 の実行が必要）');say('スカル団のしたっぱ: 対象が見つからず保留');return;}
    const pr=storePrices.find(pr=>pr.store_name==='スニダントレカ秋葉原店'&&/\[査定20261222-スニダン#17\]/.test(pr.source||''));
    if(/065\/060/.test(x.notes||'')){say('スカル団のしたっぱ: 訂正済みのためスキップ');return;}
    await relinkSalePrice(x,pr,'スカル団のしたっぱ','SM1M 065/060',c=>({code:'SM1M 065/060',notes:((c.notes||'')+'／型番補完 2026-12-22: SM1M 065/060（SR）').replace(/^／/,'')}));
@@ -3902,7 +3902,7 @@ async function maybeApplyAkibaFix20261222(){
 
   await sec('デカヌチャンex',async()=>{
    const x=sales.find(x=>x.sold_at==='2026-12-22'&&x.channel==='スニダントレカ秋葉原店'&&/デカヌチャン/.test(x.item_name||''));
-   if(!x){say('デカヌチャンex: 対象が見つからず保留');return;}
+   if(!x){errs.push('デカヌチャンex: 対象なし（先に snkrdunk-sale-20261222-v1 の実行が必要）');say('デカヌチャンex: 対象が見つからず保留');return;}
    const pr=storePrices.find(pr=>pr.store_name==='スニダントレカ秋葉原店'&&/\[査定20261222-スニダン#16\]/.test(pr.source||''));
    if(/093\/071/.test(x.notes||'')){say('デカヌチャンex: 訂正済みのためスキップ');return;}
    const it=await relinkSalePrice(x,pr,'デカヌチャンex','SV2D 093/071',c=>({code:'SV2D 093/071',notes:((c.notes||'')+'／型番補完 2026-12-22: SV2D 093/071（SAR）').replace(/^／/,'')}));
@@ -3914,7 +3914,7 @@ async function maybeApplyAkibaFix20261222(){
 
   await sec('マギ売却',async()=>{
    const rows=sales.filter(x=>x.channel==='マギ'&&x.sold_at==='2026-12-22'&&/\[akiba-20261222-v2#[5-8]\]/.test(x.notes||''));
-   if(rows.length!==4){say('マギ売却: 対象が'+rows.length+'件のため保留');return;}
+   if(rows.length!==4){errs.push('マギ売却: 対象が'+rows.length+'件（先に akiba-20261222-v2 の実行が必要）');say('マギ売却: 対象が'+rows.length+'件のため保留');return;}
    const plan={'#5':['リザードンex SR',1800,'SV3 125/108'],'#6':['リザードンex SR',1800,'SV3 125/108'],'#7':['シロナのガブリアスex SR',1000,'SV9a 080/063'],'#8':['ロケット団のミュウツーex SR',1500,'SV10 114/098']};
    let changed=0;
    for(const x of rows){
