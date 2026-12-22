@@ -146,6 +146,18 @@ p{margin:var(--s2) 0}.note{margin:var(--s3) 0}.tabpage>*:first-child{margin-top:
 #expenseTotal{color:#b91c1c;font-size:32px}
 .expenseAmt{color:#b91c1c}
 .netLine{font-weight:800;font-size:18px;margin:12px 0 0}
+/* 内訳（分配済み分／今日以降分／全部合計）2026-12-22 */
+#tab-sales .stat.splitStat{border-color:#475569;background:#f8fafc}
+.splitRows{margin-top:var(--s3);display:grid;gap:var(--s3)}
+.splitGroup{border-top:2px dashed #cbd5e1;padding-top:var(--s3)}
+.splitGroup:first-child{border-top:0;padding-top:0}
+.splitGroup .sgTitle{font-weight:800;font-size:16px;margin:0 0 var(--s1)}
+.splitGroup .sgLine{display:flex;justify-content:space-between;align-items:baseline;gap:var(--s3);font-weight:700;padding:2px 0}
+.splitGroup .sgAmt{font-weight:800;white-space:nowrap}
+.splitGroup .sgSale{color:#9a3412}
+.splitGroup .sgExp{color:#b91c1c}
+.splitGroup .sgNetLine{border-top:1px solid #e5e7eb;margin-top:2px;padding-top:6px}
+.splitGroup .sgNet{font-size:18px}
 .badge.sell{background:#16a34a;color:#fff}
 .aggBar i{background:linear-gradient(90deg,#166534,#22c55e)}
 .saleAmt{color:#9a3412}
@@ -305,6 +317,7 @@ button.storeVisitRow{cursor:pointer}
 <section class="tabpage" id="tab-sales"><h2>売った記録</h2>
 <div class="stat" style="margin-bottom:12px"><span>売上合計（出費は含みません）</span><b id="salesTotal">¥0</b><span id="salesCount"></span></div>
 <div class="stat expenseStat" style="margin-bottom:16px"><span>購入・出費合計（売上とは別）</span><b id="expenseTotal">¥0</b><span id="expenseCount"></span><div class="netLine" id="netTotal"></div></div>
+<div class="stat splitStat" style="margin-bottom:16px"><span>内訳：分配が終わった分（12/21まで）と、そのあとの分（12/22〜）</span><div class="splitRows" id="splitSummary"><p class="note" style="margin:0">読み込み中…</p></div></div>
 <div class="stat periodStat" style="margin-bottom:16px"><span>売上の期間（最初の売却 〜 最新の売却）</span><b id="salesPeriod">―</b><span id="salesMonth"></span></div>
 <div class="quickNav" aria-label="売った記録画面の中の近道"><button class="ghost" onclick="jumpToId('salesByVisitSec')">お店ごとの売上</button><button class="ghost" onclick="openPanel('salesItemPanel')">カードごとの売上</button><button class="ghost" onclick="jumpToId('salesStoresSec')">行ったお店</button><button class="ghost" onclick="openPanel('salesDetailPanel')">売ったもの詳細</button></div><div class="visitSection" id="salesByVisitSec"><h3 class="visitHead">お店ごとの売上（日付つき）</h3><p class="note" style="margin:0 0 var(--s3)">いつ・どのお店で・何点・いくら売れたか。タップすると中身（何が何円で売れたか）が見られます。</p><div id="salesByVisit">読み込み中…</div></div><div class="visitSection" id="salesStoresSec"><h3 class="visitHead">行ったお店</h3><p class="note" style="margin:0 0 var(--s3)">売れたお店も、査定だけで売らなかったお店も全部です。売れたお店はタップすると、直近の訪問の売上へ移動します。</p><div id="salesStores">読み込み中…</div></div>
 <div class="salesTools">
@@ -764,6 +777,14 @@ function renderSales(){
  salesTotal.textContent=yen(total);salesCount.textContent=saleRows.length+'件・'+qty+'点';
  expenseTotal.textContent=yen(expTotal);expenseCount.textContent=expenseRows.length+'件';
  netTotal.textContent='売上 − 出費 = '+yen(total-expTotal);
+ // 内訳：2026-12-20の分配精算が終わった分（12/21まで）と、そのあとの分（12/22〜）を日付で分けて表示する
+ const SPLIT_BOUNDARY='2026-12-22';
+ const splitSum=rows=>{const s=rows.filter(x=>!isExpense(x)).reduce((a,x)=>a+(+x.amount||0),0);const e=rows.filter(isExpense).reduce((a,x)=>a+expenseAmt(x),0);return{s,e,net:s-e};};
+ const spBefore=splitSum(sales.filter(x=>String(x.sold_at||'')<SPLIT_BOUNDARY));
+ const spAfter=splitSum(sales.filter(x=>String(x.sold_at||'')>=SPLIT_BOUNDARY));
+ const spAll={s:spBefore.s+spAfter.s,e:spBefore.e+spAfter.e,net:spBefore.net+spAfter.net};
+ const sgHTML=(title,g)=>`<div class="splitGroup"><p class="sgTitle">${title}</p><div class="sgLine"><span>売上</span><span class="sgAmt sgSale">${yen(g.s)}</span></div><div class="sgLine"><span>出費</span><span class="sgAmt sgExp">${yen(g.e)}</span></div><div class="sgLine sgNetLine"><span>純額（売上 − 出費）</span><span class="sgAmt sgNet">${yen(g.net)}</span></div></div>`;
+ splitSummary.innerHTML=sgHTML('これまで（12月21日まで）・分配済み',spBefore)+sgHTML('今日以降（12月22日から）・残り売上の分',spAfter)+sgHTML('全部合計',spAll);
  const days=[...new Set(saleRows.map(x=>x.sold_at).filter(Boolean))].sort();
  salesPeriod.innerHTML=days.length?fmtDayFull(days[0])+' 〜<br>'+fmtDayFull(days[days.length-1]):'まだありません';
  const nowD=new Date();const ym=nowD.getFullYear()+'-'+String(nowD.getMonth()+1).padStart(2,'0');
