@@ -244,6 +244,30 @@ button.storeVisitRow{cursor:pointer}
 .saleAppr{margin:6px 0 2px}
 .visitItemWrap .saleAppr{margin-top:4px}
 .itemRowWrap .saleAppr{margin:0 0 var(--s3)}
+
+/* 2026-12-23 UIレベルアップ：画面ごとの色分け／お店ごとの数字に集約／閲覧専用化 */
+.tabHead{border-radius:16px;padding:var(--s4);margin:0 0 var(--s4);color:#fff}
+.tabHead b{font-size:22px;display:block;line-height:1.35}
+.tabHead span{font-size:14px;font-weight:700;opacity:.95;line-height:1.55;display:block;margin-top:2px}
+.tabHead.inv{background:linear-gradient(135deg,#14532d,#16a34a)}
+.tabHead.pri{background:linear-gradient(135deg,#1e3a8a,#2563eb)}
+.tabHead.shop{background:linear-gradient(135deg,#4c1d95,#7c3aed)}
+.tabHead.sale{background:linear-gradient(135deg,#7c2d12,#c2410c)}
+#tab-inventory .item{border-top:8px solid #16a34a}
+#tab-price .plist{border-color:#1e40af;border-left:10px solid #1d4ed8;background:#f8fbff}
+#tab-price .prow .pr{color:#1e40af}
+#tab-price .thumb{background:#dbeafe}
+#tab-price .thumb.ph{background:linear-gradient(135deg,#dbeafe,#bfdbfe);color:#1e3a8a}
+.storeStats{display:grid;grid-template-columns:1fr 1fr;gap:var(--s2);margin-top:var(--s3)}
+.storeStats .ss{background:#f5f3ff;border:1px solid #ddd6fe;border-radius:12px;padding:var(--s2) var(--s3)}
+.storeStats .ss span{display:block;font-size:12px;color:#4c1d95;font-weight:800}
+.storeStats .ss b{font-size:19px;color:#111827}
+.storeSum{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:var(--s3);margin:var(--s4) 0}
+.storeSum .stat{border-color:#c4b5fd;background:#faf5ff}
+.storeSum .stat b{font-size:24px}
+.visitRow2{display:flex;justify-content:space-between;gap:var(--s3);padding:var(--s3) 0;border-bottom:1px solid #e5e7eb;align-items:baseline;flex-wrap:wrap}
+.visitRow2:last-child{border-bottom:0}
+.visitRow2 .vrAmt{font-weight:800;font-size:19px;color:#9a3412;white-space:nowrap}
 </style></head><body>
 <div id="authChecking" class="note" style="max-width:440px;margin:10vh auto;padding:0 16px" role="status">ログイン状態を確認中…</div>
 <div id="login" class="hidden"><h1>ポケカ価格比較</h1><p class="sub">家族共通パスワードを入れてください。一度入れば、同じ端末・同じブラウザでは次回からパスワードなしでそのまま入れます。在庫データはパスワードを知っている家族だけが見られます。</p>
@@ -260,7 +284,8 @@ button.storeVisitRow{cursor:pointer}
 <header><div><h1>ポケカ価格比較システム</h1><div class="sub" id="who"></div></div><button class="ghost" id="hamburger" aria-label="メニューを開く">☰</button></header>
 <main>
 <section class="tabpage active" id="tab-inventory">
-<div class="quickNav" aria-label="在庫画面の中の近道"><button class="ghost" onclick="jumpToId('grid')">在庫一覧</button><button class="ghost" onclick="jumpToId('chips')">絞り込み・並び替え</button><button class="ghost" onclick="openPanel('howToPrice')">価格の見方</button><button class="ghost" onclick="document.getElementById('addBtn').click()">＋ アイテムを追加</button></div>
+<div class="tabHead inv"><b>🗄 在庫（持っているもの）</b><span>いま手元にあるカード・BOXの一覧です。カードを開くと、お店ごとの査定額も見られます。</span></div>
+<div class="quickNav" aria-label="在庫画面の中の近道"><button class="ghost" onclick="jumpToId('grid')">在庫一覧</button><button class="ghost" onclick="jumpToId('chips')">絞り込み・並び替え</button><button class="ghost" onclick="openPanel('howToPrice')">価格の見方</button></div>
 <div class="controls" style="grid-template-columns:1fr">
 <div><label class="auxLabel" for="q">名前で探すときは（補助）</label><input id="q" placeholder="名前で探す（補助）" aria-label="名前で探す（補助）"></div>
 </div>
@@ -272,19 +297,10 @@ button.storeVisitRow{cursor:pointer}
 <div class="row" id="sortChips" role="group" aria-label="並び替え"><button class="ghost chip on" data-sortset="diff">価格差順</button><button class="ghost chip" data-sortset="mercari">メルカリ価格順</button><button class="ghost chip" data-sortset="shop">買取価格順</button><button class="ghost chip" data-sortset="qty">数量順</button><button class="ghost chip" data-sortset="name">名前順</button></div>
 <div class="row subChips hidden" id="subChips" role="group" aria-label="シングルの分類・レアリティ"></div>
 <p class="note" id="resultCount" role="status"></p>
-<div class="row"><button class="ghost" id="addBtn" aria-expanded="false">＋ カード・アイテムを追加</button></div>
-<form class="card hidden" id="itemForm"><b style="font-size:20px">カード・アイテムを追加</b>
-<p class="hint" style="margin:0">既存登録は入力中に表示されます</p>
-<label>名前を検索・入力 <span class="req">必須</span><input id="itName" placeholder="例：バトルパートナーズ／リザードンex" required autocomplete="off"></label>
-<div id="itDup" class="note" role="status"></div>
-<label>カテゴリ<select id="itCat"><option>カード</option><option>BOX</option><option>PSA</option><option>デッキ</option></select></label>
-<label>型番<input id="itCode" placeholder="例：SV9 132/100（任意）"></label>
-<label>数量<input id="itQty" type="number" inputmode="numeric" value="1" min="1"></label>
-<button type="submit">このアイテムを追加する</button><span class="note" id="itemMsg" role="status"></span></form>
 <details id="howToPrice"><summary>価格の見方</summary><p class="note">「お店の査定」＝実際に店舗で査定してもらった金額です。査定してもらったお店ごとに金額を1件ずつ表示します（幅では表示しません）。まだ査定してもらっていないカードは「査定はまだ」と表示します。PSAと通常は分けて表示し、混ぜて比較しません。</p></details>
 <div class="grid" id="grid"></div>
 </section>
-<section class="tabpage" id="tab-price"><h2>価格比較</h2>
+<section class="tabpage" id="tab-price"><div class="tabHead pri"><b>¥ 価格比較（お店の査定くらべ）</b><span>カードごとに、お店の査定額を高い順に比べられます。カードをタップすると全店分の査定が見られます。</span></div>
 <div class="quickNav" aria-label="価格比較画面の中の近道"><button class="ghost" onclick="jumpToId('pchips')">ジャンルで絞る</button><button class="ghost" onclick="jumpToId('priceGrid')">価格一覧</button><button class="ghost" onclick="jumpToId('q2');document.getElementById('q2').focus()">名前で探す（補助）</button></div>
 <div class="genres" id="pchips" role="group" aria-label="ジャンル">
 <button class="genre" data-pchip="BOX"><b>BOX</b><span data-count="BOX"></span></button>
@@ -297,24 +313,15 @@ button.storeVisitRow{cursor:pointer}
 <p class="note" id="priceCount" role="status"></p>
 <label class="auxLabel" for="q2">名前で探すときは（補助）</label><input id="q2" placeholder="名前で探す（補助）" aria-label="名前で探す（補助）" style="width:100%;margin:0 0 var(--s3)">
 <div id="priceGrid"></div></section>
-<section class="tabpage" id="tab-shops"><div id="storeListWrap"><h2>カードショップ</h2>
+<section class="tabpage" id="tab-shops"><div id="storeListWrap"><div class="tabHead shop"><b>🏬 カードショップ（お店ごとの数字）</b><span>お店ごとに「売れた金額・点数」と「査定の傾向」だけをまとめています。カードごとの査定額は、在庫・価格比較でカードを開くと見られます。</span></div>
 
 <div class="row" id="areaChips" role="group" aria-label="場所で絞り込み"></div>
 <p class="note" id="storeCount" role="status"></p>
 <label class="auxLabel" for="storeQ">店名で探すときは（補助）</label><input id="storeQ" placeholder="店名で探す（補助）" style="width:100%">
-<button id="storeFormToggle" style="width:100%;margin:16px 0;padding:16px;font-size:18px" aria-expanded="false">＋ カードショップを登録</button>
-<form class="card hidden" id="storeForm"><b style="font-size:20px">＋ カードショップを登録する</b>
-<p class="hint" style="margin:0">店名だけでOK</p>
-<label>店舗名 <span class="req">必須</span><input id="stName" placeholder="例：カードラボ立川店" required autocomplete="off"></label>
-<div id="stDup" class="note" role="status"></div>
-<label>エリア（場所）<select id="stArea"><option value="">選択してください</option></select></label>
-<label>最寄り駅<input id="stStation" placeholder="例：立川駅"></label>
-<label>メモ<textarea id="stMemo" placeholder="例：BOX買取が強い／営業時間 10:00〜21:00" rows="2"></textarea></label>
-<button type="submit">この店舗を登録する</button><span class="note" id="storeMsg" role="status"></span></form>
 
 <div class="grid" id="storeGrid"></div></div>
 <div id="storeDetail" class="hidden"></div></section>
-<section class="tabpage" id="tab-sales"><h2>売った記録</h2>
+<section class="tabpage" id="tab-sales"><div class="tabHead sale"><b>✓ 売った記録</b><span>売れた金額と内訳の記録です。</span></div>
 <div class="stat" style="margin-bottom:12px"><span>売上合計（出費は含みません）</span><b id="salesTotal">¥0</b><span id="salesCount"></span></div>
 <div class="stat expenseStat" style="margin-bottom:16px"><span>購入・出費合計（売上とは別）</span><b id="expenseTotal">¥0</b><span id="expenseCount"></span><div class="netLine" id="netTotal"></div></div>
 <div class="stat splitStat" style="margin-bottom:16px"><span>内訳：分配が終わった分（12/21まで）と、そのあとの分（12/22〜）</span><div class="splitRows" id="splitSummary"><p class="note" style="margin:0">読み込み中…</p></div></div>
@@ -338,12 +345,8 @@ button.storeVisitRow{cursor:pointer}
 </div></section>
 <div id="photoModal" class="hidden" style="position:fixed;inset:0;background:#000d;z-index:80;display:flex;align-items:center;justify-content:center;padding:16px"><img id="photoModalImg" style="max-width:100%;max-height:90vh;border-radius:12px" alt="写真（タップで閉じる）"><button id="photoModalClose" style="position:absolute;top:16px;right:16px">閉じる</button></div>
 <section class="tabpage" id="tab-history"><h2>更新履歴</h2><div id="activity" class="note"></div></section>
-<section class="tabpage" id="tab-requests"><h2>📮 目安箱</h2>
-<p class="note">「こういう機能がほしい」「ここ直して」を家族みんなで書けます。</p>
-<form class="card" id="reqForm"><b style="font-size:20px">要望を書く</b>
-<label>名前（任意）<input id="reqName" placeholder="例：お母さん" autocomplete="off"></label>
-<label>内容 <span class="req">必須</span><textarea id="reqBody" rows="3" placeholder="例：BOXの一覧に画像を大きく出してほしい" required></textarea></label>
-<button type="submit">目安箱に入れる</button><span class="note" id="reqMsg" role="status"></span></form>
+<section class="tabpage" id="tab-requests"><h2>📮 目安箱（これまでの要望）</h2>
+<p class="note">このサイトは見る専用になりました。要望・修正の依頼は、相棒に直接伝えてください。ここは、これまで家族から届いた要望の一覧です。</p>
 <h3>みんなの要望</h3><div id="reqList" class="note">読み込み中…</div></section>
 </main>
 <nav id="bottomNav" aria-label="メインナビゲーション">
@@ -355,10 +358,9 @@ button.storeVisitRow{cursor:pointer}
 <aside id="drawer" aria-label="メニュー"><div class="row" style="justify-content:space-between"><b>メニュー</b><button class="ghost" id="drawerClose" style="width:auto">閉じる</button></div>
 <button class="ghost" data-goto="inventory">在庫</button>
 <button class="ghost" data-goto="price">価格比較</button>
-<button class="ghost" data-goto="shops">カードショップ一覧・登録</button>
+<button class="ghost" data-goto="shops">カードショップ（お店ごとの数字）</button>
 <button class="ghost" data-goto="sales">売った記録</button>
-<button class="ghost" id="drawerAdd">＋ アイテム追加</button>
-<button class="ghost" data-goto="requests">📮 目安箱（要望・修正依頼）</button><button class="ghost" data-goto="history" style="font-size:14px;color:#475569;margin-top:24px">更新履歴（裏側）</button></aside>
+<button class="ghost" data-goto="requests">📮 目安箱（これまでの要望）</button><button class="ghost" data-goto="history" style="font-size:14px;color:#475569;margin-top:24px">更新履歴（裏側）</button></aside>
 </div>
 <script>
 const cfg=window.POKECA_CONFIG;
@@ -489,6 +491,7 @@ async function load(){resultCount&&(resultCount.textContent='読み込み中…'
  maybeApplyGekkougaCodeFix20261222();
  maybeApplyIdentifyAuditFill20261222();
  maybeApplyIdentifyFix2_20261223();
+ maybeApplyImagesFill2_20261223();
 }
 function shopRange(it){
  const ps=storePrices.filter(p=>p.item_id===it.id&&p.buy_price!=null).map(p=>p.buy_price);
@@ -665,43 +668,16 @@ function render(){
    ${verdictLabel(it)?`<span class="badge ${verdictLabel(it).includes('売り時')?'sell':'wait'}">${esc(verdictLabel(it))}</span>`:''}</div>
    ${apprListHTML(it)}
    <div class="row" style="margin-top:8px"><span class="stockBadge" aria-label="在庫 ${it.quantity}個"><small>在庫</small><b>${it.quantity}</b><small>個</small></span></div>
-   <details><summary class="toggleSum"><span class="sumTxt">詳細・操作</span><span class="sumState"></span><span class="chev" aria-hidden="true">▼</span></summary><button type="button" class="closeBtn" onclick="event.preventDefault();const d=this.closest('details');d.removeAttribute('open');d.querySelector('summary')?.scrollIntoView({block:'nearest',behavior:'smooth'})">✕ 閉じる</button>
+   <details><summary class="toggleSum"><span class="sumTxt">詳細</span><span class="sumState"></span><span class="chev" aria-hidden="true">▼</span></summary><button type="button" class="closeBtn" onclick="event.preventDefault();const d=this.closest('details');d.removeAttribute('open');d.querySelector('summary')?.scrollIntoView({block:'nearest',behavior:'smooth'})">✕ 閉じる</button>
    <div class="meta">${esc(it.code||'')} ${esc(it.set_name||'')} ${esc(it.condition||'')}</div>
    ${detailHTML(it,si,d)}
-   <div class="row qty" style="margin-top:12px"><span class="qtyLabel">在庫 <b>${it.quantity}個</b></span>
-   <button class="ghost" onclick="chgQty('${it.id}',-1)">−</button>
-   <button class="ghost" onclick="chgQty('${it.id}',1)">＋</button>
-   <button class="ghost" onclick="editPrice('${it.id}')">価格編集</button>
-   <button class="ghost" onclick="addStorePrice('${it.id}')">店価格追加</button></div></details>
+   <div class="row" style="margin-top:12px"><span class="qtyLabel">在庫 <b>${it.quantity}個</b></span></div></details>
   </article>`}).join('')||'<p>該当なし。検索語を短くするか、チップを外してみてください。</p>';
  if(list.length>60)grid.innerHTML+='<p class="note">先頭60件を表示中。検索でさらに絞り込んでください（全'+list.length+'件）。</p>';
  renderPrice();
 }
 ['q','cat','psa','sort'].forEach(id=>document.getElementById(id).oninput=render);
 async function log(action,detail){await sb.from('activity').insert({actor:user.email,action,detail});}
-window.chgQty=async(id,d)=>{const it=items.find(i=>i.id===id);const nq=Math.max(0,it.quantity+d);
- await sb.from('items').update({quantity:nq,updated_by:user.email,updated_at:new Date().toISOString()}).eq('id',id);
- await log('数量変更',it.name+' ×'+it.quantity+'→×'+nq);await load();};
-window.editPrice=async id=>{const it=items.find(i=>i.id===id);
- const m=prompt('メルカリ価格（単価・円）',it.mercari_price??'');if(m===null)return;
- const s=prompt('カードショップ買取 最高値（単価・円）',it.shop_max??'');if(s===null)return;
- const src=prompt('出典（例: メルカリ売切検索 / 店名買取表）',it.source||'');
- await sb.from('items').update({mercari_price:m?+m:null,shop_max:s?+s:null,source:src,checked_at:new Date().toISOString().slice(0,10),updated_by:user.email}).eq('id',id);
- await log('価格更新',it.name);await load();};
-window.addStorePrice=async id=>{const it=items.find(i=>i.id===id);
- const store=prompt('店名');if(!store)return;const p=prompt('買取価格（円）');if(!p)return;
- await sb.from('store_prices').insert({item_id:id,store_name:store,buy_price:+p,updated_by:user.email});
- await log('店価格追加',it.name+' '+store+' '+p+'円');await load();};
-addBtn.onclick=()=>{const open=itemForm.classList.toggle('hidden')===false;addBtn.setAttribute('aria-expanded',open);addBtn.textContent=open?'閉じる':'＋ カード・アイテムを追加';if(open)itName.focus();};
-function checkItemDup(){const v=normName(itName.value);if(v.length<2){itDup.innerHTML='';return;}
- const hits=items.filter(it=>{const n=normName(it.name);return n===v||n.includes(v)||v.includes(n);}).slice(0,6);
- itDup.innerHTML=hits.length?'⚠ 既に登録があるかもしれません：<br>'+hits.map(it=>`<span class="badge">${esc(it.name)} ${esc(it.code||'')} 在庫${it.quantity}個</span>`).join(' ')+'<br>同じものなら追加せず、在庫で数量を＋してください。':'✓ 同じ名前の登録は見つかりませんでした。';}
-itName.oninput=checkItemDup;
-itemForm.onsubmit=async e=>{e.preventDefault();const name=itName.value.trim();if(!name)return;
- if(items.some(it=>normName(it.name)===normName(name)&&normName(it.code)===normName(itCode.value))){itemMsg.textContent='⚠ 同じ名前・型番が既に登録されています。重複追加はしませんでした。';checkItemDup();return;}
- const {error}=await sb.from('items').insert({name,category:itCat.value,code:itCode.value.trim()||null,is_psa:itCat.value==='PSA',quantity:+itQty.value||1,updated_by:user.email});
- if(error){itemMsg.textContent='追加できませんでした: '+error.message;return;}
- await log('追加',name);itemMsg.textContent='追加しました。';itName.value=itCode.value='';itDup.innerHTML='';await load();};
 function switchTab(tab){
  document.querySelectorAll('.tabpage').forEach(x=>x.classList.toggle('active',x.id==='tab-'+tab));
  document.querySelectorAll('#bottomNav button').forEach(x=>x.classList.toggle('active',x.dataset.tab===tab));
@@ -712,7 +688,6 @@ document.querySelectorAll('[data-goto]').forEach(b=>b.onclick=()=>{if(b.dataset.
 function closeDrawer(){drawer.classList.remove('open');scrim.classList.add('hidden');}
 hamburger.onclick=()=>{drawer.classList.add('open');scrim.classList.remove('hidden');};
 drawerClose.onclick=closeDrawer;scrim.onclick=closeDrawer;
-drawerAdd.onclick=()=>{closeDrawer();addBtn.onclick();};
 function saleCategory(x){
  const it=items.find(i=>i.id===x.item_id)||items.find(i=>i.name===x.item_name);
  if(it&&it.category)return it.is_psa?'PSA':it.category;
@@ -894,39 +869,37 @@ window.jumpToSaleDetail=name=>{salesCardFilter=name;const s=document.getElementB
 photoModalClose.onclick=()=>photoModal.classList.add('hidden');
 photoModal.onclick=e=>{if(e.target===photoModal)photoModal.classList.add('hidden');};
 function fileToDataUrl(file){return new Promise((res,rej)=>{const img=new Image();const url=URL.createObjectURL(file);img.onload=()=>{const scale=Math.min(1,900/Math.max(img.width,img.height));const c=document.createElement('canvas');c.width=Math.round(img.width*scale);c.height=Math.round(img.height*scale);c.getContext('2d').drawImage(img,0,0,c.width,c.height);URL.revokeObjectURL(url);res(c.toDataURL('image/jpeg',0.72));};img.onerror=rej;img.src=url;});}
+function salesForStore(name){
+ const nn=s=>String(s||'').replace(/[\s　・]/g,'');
+ const exact=sales.filter(x=>!isExpense(x)&&x.channel===name);
+ if(exact.length)return exact;
+ const n=nn(name);if(!n)return exact;
+ return sales.filter(x=>!isExpense(x)&&x.channel&&(nn(x.channel).includes(n)||n.includes(nn(x.channel))));
+}
+function storeSummary(name){
+ const ps=storePrices.filter(p=>p.store_name===name&&p.buy_price!=null);
+ const dates=[...new Set(ps.map(p=>p.checked_at).filter(Boolean))].sort().reverse();
+ const cardKeys=new Set(ps.map(p=>p.item_id||buyName(p)));
+ const prices=ps.map(p=>+p.buy_price);
+ const ss=salesForStore(name);
+ return {apprCount:ps.length,apprCards:cardKeys.size,apprDays:dates.length,latestDate:dates[0]||'',
+  maxPrice:prices.length?Math.max(...prices):null,
+  avgPrice:prices.length?Math.round(prices.reduce((a,b)=>a+b,0)/prices.length):null,
+  soldAmt:ss.reduce((s,x)=>s+(+x.amount||0),0),soldQty:ss.reduce((s,x)=>s+(+x.quantity||0),0),
+  soldRows:ss.length,soldDays:new Set(ss.map(x=>x.sold_at).filter(Boolean)).size};
+}
 function renderStores(){
  areaChips.innerHTML=['',...AREAS].map(a=>`<button class="ghost chip ${selectedArea===a?'on':''}" data-area="${a}">${a||'すべて'}</button>`).join('');
- areaChips.querySelectorAll('[data-area]').forEach(b=>b.onclick=()=>{selectedArea=b.dataset.area;if(selectedArea&&selectedArea!=='その他')stArea.value=selectedArea;renderStores();});
- if(!stArea.options.length||stArea.options.length<3)stArea.innerHTML='<option value="">選択してください</option>'+AREAS.map(a=>`<option>${a}</option>`).join('');
+ areaChips.querySelectorAll('[data-area]').forEach(b=>b.onclick=()=>{selectedArea=b.dataset.area;renderStores();});
  const qv=(storeQ.value||'').toLowerCase();
  const list=stores.filter(st=>(!selectedArea||(selectedArea==='その他'?!AREAS.slice(0,-1).includes(st.area):st.area===selectedArea))&&(!qv||(st.name+' '+(st.area||'')+' '+(st.station||'')).toLowerCase().includes(qv)));
  storeCount.textContent=(selectedArea?selectedArea+'：':'')+list.length+'店';
  storeGrid.innerHTML=list.map(st=>{
-  const ps=storePrices.filter(p=>p.store_name===st.name);
-  const dates=[...new Set(ps.map(p=>p.checked_at).filter(Boolean))].sort().reverse();
-  return `<button class="item store" onclick="showStore('${esc(st.name).replace(/'/g,"\\'")}')"><h3>${esc(st.name)}${xChipHTML(st.name)}</h3><div class="meta">${esc(st.area||'')} ${st.station?'／ '+esc(st.station)+'駅':''}</div><div class="meta">買取価格 ${ps.length}件${dates.length?' ／ 最新の買取表 '+esc(dates[0]):' ／ 買取表未登録'}</div></button>`;
+  const sm=storeSummary(st.name);
+  return `<button class="item store" onclick="showStore('${esc(st.name).replace(/'/g,"\\'")}')"><h3>${esc(st.name)}${xChipHTML(st.name)}</h3><div class="meta">${esc(st.area||'')} ${st.station?'／ '+esc(st.station)+'駅':''}</div><div class="storeStats"><div class="ss"><span>売れた合計</span><b>${sm.soldRows?yen(sm.soldAmt):'―'}</b></div><div class="ss"><span>売れた点数</span><b>${sm.soldRows?sm.soldQty+'点':'―'}</b></div><div class="ss"><span>査定したカード</span><b>${sm.apprCards?sm.apprCards+'種':'―'}</b></div><div class="ss"><span>査定の最高額</span><b>${sm.maxPrice!=null?yen(sm.maxPrice):'―'}</b></div></div><div class="meta" style="margin-top:8px">${sm.latestDate?'最新の査定 '+esc(fmtDate(sm.latestDate)):'査定はまだ'}</div></button>`;
  }).join('')||'<p>該当する店舗がありません。</p>';
 }
 storeQ.oninput=renderStores;
-const normName=x=>String(x||'').toLowerCase().replace(/[\s　・]/g,'');
-function checkStoreDup(){const v=normName(stName.value);if(v.length<2){stDup.innerHTML='';return;}
- const hits=stores.filter(st=>{const n=normName(st.name);return n===v||n.includes(v)||v.includes(n);}).slice(0,5);
- stDup.innerHTML=hits.length?'⚠ 似た店が既にあります。重複でなければそのまま登録できます：<br>'+hits.map(st=>`<button type="button" class="ghost chip" onclick="showStore('${esc(st.name).replace(/'/g,"\\'")}')">${esc(st.name)}（${esc(st.area||'')}）</button>`).join(' '):'✓ 同じ名前の店は見つかりませんでした。';}
-stName.oninput=checkStoreDup;
-storeFormToggle.onclick=()=>{const open=storeForm.classList.toggle('hidden')===false;storeFormToggle.setAttribute('aria-expanded',open);storeFormToggle.textContent=open?'閉じる':'＋ カードショップを登録';if(open)stName.focus();};
-storeForm.onsubmit=async e=>{
- e.preventDefault();
- const st={name:stName.value.trim(),area:stArea.value.trim(),station:stStation.value.trim(),memo:stMemo.value.trim()};
- if(!st.name)return;
- if(stores.some(x=>normName(x.name)===normName(st.name))){storeMsg.textContent='⚠ 同じ名前の店が既に登録されています。上の候補から詳細を開いてください。';checkStoreDup();return;}
- const {error}=await sb.from('stores').insert({...st,updated_by:user.email});
- if(error){
-  const local=JSON.parse(localStorage.getItem('pokeca_local_stores')||'[]');local.push(st);localStorage.setItem('pokeca_local_stores',JSON.stringify(local));
-  storeMsg.textContent='この端末に登録しました（家族共有するにはSupabaseでstoresテーブル作成SQLの実行が必要です）。';
- }else storeMsg.textContent='登録しました。';
- await log('店舗登録',st.name);stName.value=stArea.value=stStation.value=stMemo.value='';storeForm.classList.add('hidden');storeFormToggle.textContent='＋ カードショップを登録';await load();switchTab('shops');
-};
-
 function buyName(p){
  const it=items.find(i=>i.id===p.item_id);
  if(it)return it.name+(it.code?'（'+it.code+'）':'');
@@ -959,35 +932,26 @@ window.closeStore=()=>{
 window.showStore=name=>{
  currentStore=name;switchTab('shops');
  const st=stores.find(x=>x.name===name)||{name};
- const ps=storePrices.filter(p=>p.store_name===name).slice().sort((a,b)=>String(b.checked_at||'').localeCompare(String(a.checked_at||'')));
- const byDate={};ps.forEach(p=>{(byDate[p.checked_at||'日付未記録']??=[]).push(p);});
- const today=new Date().toISOString().slice(0,10);
+ const sm=storeSummary(name);
+ const ps=storePrices.filter(p=>p.store_name===name);
+ const photos=[...new Map(ps.filter(p=>p.photo_url).map(p=>[p.photo_url,p.checked_at||''])).entries()];
+ const ss=salesForStore(name).slice().sort((a,b)=>String(b.sold_at||'').localeCompare(String(a.sold_at||'')));
+ const byDay={};ss.forEach(x=>{(byDay[x.sold_at||'日付未記録']??=[]).push(x);});
  const memo=/候補店舗|店舗調査|買取価格の登録/.test(st.memo||'')?'':(st.memo||'');
  storeListWrap.classList.add('hidden');storeDetail.classList.remove('hidden');
  storeDetail.innerHTML=`<button class="backBtn" onclick="closeStore();window.scrollTo({top:0})">← 一覧へ戻る</button><div class="storeHead"><h3>${esc(name)}${xBtnHTML(name)}</h3><button class="closeBtn" onclick="closeStore();window.scrollTo({top:0})">✕ 閉じる</button></div><div class="meta">${esc(st.area||'')} ${st.station?'／ '+esc(st.station)+'駅':''} ${esc(memo)}</div>
- <button id="buyFormToggle" style="width:100%;margin:16px 0;padding:16px;font-size:18px" aria-expanded="false">＋ 買取表を追加</button>
- <form class="card hidden" id="buyForm"><b>買取表を追加</b>
- <label class="note">買取表の日付<input type="date" id="bfDate" value="${today}" required></label>
- <input id="bfItem" list="itemNames" placeholder="アイテム名（在庫から選択・入力）" required>
- <datalist id="itemNames">${items.map(i=>`<option value="${esc(i.name)}">`).join('')}</datalist>
- <input id="bfPrice" type="number" inputmode="numeric" placeholder="買取価格（円）" required>
- <label class="note">買取表の写真（任意・金額確認用）<input type="file" id="bfPhotoFile" accept="image/*"></label><input id="bfPhoto" type="url" placeholder="買取表の写真URL（任意）">
- <input id="bfSource" placeholder="出典（例：店頭買取表／公式X）">
- <button type="submit">この日付の買取表として追加</button></form>
- <h4>買取表</h4>
- ${Object.keys(byDate).length?Object.entries(byDate).map(([d,rows],idx)=>{const srcs=[...new Set(rows.map(p=>buySourceLabel(p.source)).filter(Boolean))];const photos=[...new Set(rows.map(p=>p.photo_url).filter(Boolean))];const epos=rows.some(p=>/エポス/.test(p.source||''));const photoHtml=photos.length?photos.map(u=>`<figure class="buyPhotoWrap"><img class="buyPhoto" src="${esc(u)}" alt="買取表の写真" loading="lazy" onclick="showPhoto(this.src)"><figcaption class="meta">買取表の写真（タップで拡大）${epos?'／登録価格はエポスカード提示5%アップ後です（写真の価格×1.05）':''}</figcaption></figure>`).join(''):'<p class="meta">買取表の写真は未登録です</p>';const listHtml=rows.slice().sort((a,b)=>(b.buy_price||0)-(a.buy_price||0)).map(p=>`<div class="buyRow"><span class="bn">${esc(buyName(p))}</span><span class="bp">${p.buy_price==null?'写真のみ':yen(p.buy_price)+(epos?`<small class="meta" style="display:block;font-weight:600">写真 ${yen(Math.round(p.buy_price/1.05))}</small>`:'')}</span></div>`).join('');return `<details class="hist" ${idx===0?'open':''}><summary class="toggleSum"><span class="sumTxt">${esc(d)}（${rows.length}件）${photos.length?' 📷':''}</span><span class="sumState"></span><span class="chev">▼</span></summary><div class="compare"><div>${photoHtml}</div><div>${listHtml}</div></div>${srcs.length?`<details class="basis"><summary>出典</summary><p class="note">${srcs.map(esc).join('<br>')}</p></details>`:''}</details>`}).join(''):'<p class="note">まだ買取表がありません。</p>'}<button class="backBtn" onclick="closeStore();window.scrollTo({top:0})">← 一覧へ戻る</button>`;
- buyFormToggle.onclick=()=>{const open=buyForm.classList.toggle('hidden')===false;buyFormToggle.setAttribute('aria-expanded',open);buyFormToggle.textContent=open?'閉じる':'＋ 買取表を追加';};
- buyForm.onsubmit=async ev=>{
-  ev.preventDefault();
-  const it=items.find(i=>i.name===bfItem.value.trim());
-  const row={item_id:it?it.id:null,store_name:name,buy_price:+bfPrice.value,checked_at:bfDate.value,source:bfSource.value.trim()||'買取表',updated_by:user.email};
-  if(bfPhoto.value.trim())row.photo_url=bfPhoto.value.trim();
-  if(bfPhotoFile.files[0])row.photo_url=await fileToDataUrl(bfPhotoFile.files[0]);
-  let {error}=await sb.from('store_prices').insert(row);
-  if(error&&row.photo_url){delete row.photo_url;row.source+=' 写真:'+bfPhoto.value.trim();({error}=await sb.from('store_prices').insert(row));}
-  if(error){alert('追加できませんでした: '+error.message);return;}
-  await log('買取表追加',name+' '+bfDate.value+' '+bfItem.value+' '+bfPrice.value+'円');await load();
- };
+ <div class="storeSum">
+ <div class="stat"><span>売れた合計（このお店）</span><b>${sm.soldRows?yen(sm.soldAmt):'―'}</b><span>${sm.soldRows?sm.soldQty+'点 ／ '+sm.soldDays+'日分':'売却の記録はまだありません'}</span></div>
+ <div class="stat"><span>査定したカード</span><b>${sm.apprCards?sm.apprCards+'種':'―'}</b><span>${sm.apprCount?'査定 '+sm.apprCount+'件 ／ '+sm.apprDays+'日分':'査定はまだありません'}</span></div>
+ <div class="stat"><span>査定の最高額</span><b>${sm.maxPrice!=null?yen(sm.maxPrice):'―'}</b><span>1枚あたりの最高査定額</span></div>
+ <div class="stat"><span>査定の平均額</span><b>${sm.avgPrice!=null?yen(sm.avgPrice):'―'}</b><span>${sm.latestDate?'最新の査定 '+esc(fmtDate(sm.latestDate)):''}</span></div>
+ </div>
+ <h4>売れた記録（日ごと）</h4>
+ ${Object.keys(byDay).length?Object.entries(byDay).map(([d,rows])=>`<div class="visitRow2"><span><b>${esc(fmtDayFull(d))}</b> <span class="meta">${rows.reduce((s,x)=>s+(+x.quantity||0),0)}点 ／ ${rows.length}件</span></span><span class="vrAmt">${yen(rows.reduce((s,x)=>s+(+x.amount||0),0))}</span></div>`).join(''):'<p class="note">このお店での売却記録はまだありません。</p>'}
+ <h4>買取表の写真</h4>
+ ${photos.length?photos.map(([u,d])=>`<figure class="buyPhotoWrap"><img class="buyPhoto" src="${esc(u)}" alt="買取表の写真" loading="lazy" onclick="showPhoto(this.src)"><figcaption class="meta">${d?esc(fmtDate(d))+'の買取表':''}（タップで拡大）</figcaption></figure>`).join(''):'<p class="note">買取表の写真は未登録です。</p>'}
+ <p class="note">カードごとの査定額は、「在庫」または「価格比較」でカードを開くと全店分が見られます。</p>
+ <button class="backBtn" onclick="closeStore();window.scrollTo({top:0})">← 一覧へ戻る</button>`;
  window.scrollTo({top:0});
 };
 
@@ -1010,19 +974,6 @@ async function loadRequests(){
 function renderRequests(){
  reqList.innerHTML=requests.length?requests.map(x=>`<div class="hist"><b>${esc(x.name||'名前なし')}</b> <span class="meta">${esc(new Date(x.created_at).toLocaleString('ja-JP'))}</span><div style="white-space:pre-wrap">${esc(x.body||'')}</div></div>`).join(''):'まだ要望はありません。最初の1件を書いてみてください。';
 }
-reqForm.onsubmit=async e=>{e.preventDefault();
- const name=reqName.value.trim(),body=reqBody.value.trim();if(!body)return;
- reqMsg.textContent='送信中…';
- let err=null;
- if(!reqFallback){const r=await sb.from('requests').insert({name:name||null,body});err=r.error;}
- if(reqFallback||err){
-  const a=await sb.from('activity').insert({actor:name||'名前なし',action:'目安箱',detail:body});
-  if(a.error){reqMsg.textContent='入れられませんでした: '+a.error.message;return;}
- }
- reqMsg.textContent='目安箱に入れました。ありがとう！';reqBody.value='';
- await loadRequests();
-};
-
 // 2026-12-16 TSUTAYA府中駅前 売却16点の反映用URL。
 // ログイン済みで ?apply=fuchu-20261216-62140 を開くと1回だけ実行する。
 // レシート画像は公開コードへ埋め込まないため、この経路では添付しない。
