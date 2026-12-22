@@ -456,6 +456,7 @@ async function load(){resultCount&&(resultCount.textContent='読み込み中…'
  maybeApplyStarterFixAdd();
  maybeApplyAkiba20261222();
  maybeApplyHachiojiAppraisal1209();
+ maybeApplyAkibaShinjukuExpense();
 }
 function shopRange(it){
  const ps=storePrices.filter(p=>p.item_id===it.id&&p.buy_price!=null).map(p=>p.buy_price);
@@ -3363,6 +3364,60 @@ async function maybeApplyHachiojiAppraisal1209(){
   setApplyStatus('八王子2026-12-09査定の反映に失敗しました。\n'+(err&&err.message?err.message:String(err))+'\n同じURLをもう一度開くと、不足分だけ再試行します。',false);
  }
 }
+
+// 2026-12-22 電車代（秋葉原−新宿・JR IC209円×往復＝418円）を出費へ登録するURL。
+// ログイン済みで?apply=expense-20261222-akiba-shinjuku-v1 を開くと実行する。フラグ 'pc-expense-20261222-akiba-shinjuku' は成功時にだけ立てる。
+// 出費は sales へ金額マイナスで1行入れる（売上とは別表示）。
+// 再実行しても不足分だけ投入し二重記録しない。
+const AKSJ_APPLY_PARAM='expense-20261222-akiba-shinjuku-v1';
+const AKSJ_MARKER='[電車代20261222秋葉原新宿]';
+const AKSJ_DONE_FLAG='pc-expense-20261222-akiba-shinjuku';
+let aksjApplyStarted=false;
+async function maybeApplyAkibaShinjukuExpense(){
+if(aksjApplyStarted)return;
+if(new URLSearchParams(location.search).get('apply')!==AKSJ_APPLY_PARAM)return;
+if(!user)return;
+if(localStorage.getItem(AKSJ_DONE_FLAG))return;
+aksjApplyStarted=true;
+const ok=await runAkibaShinjukuExpense();
+if(ok)localStorage.setItem(AKSJ_DONE_FLAG,'1');
+}
+async function runAkibaShinjukuExpense(){
+try{
+setApplyStatus('電車代（秋葉原−新宿 往復）418円を出費に登録しています…');
+const {data:existing,error:selErr}=await sb.from('sales').select('*').eq('sold_at','2026-12-22').ilike('notes','%電車代20261222秋葉原新宿%');
+if(selErr)throw selErr;
+const have=(existing||[]).some(x=>/電車代20261222秋葉原新宿-#1/.test(String(x.notes||'')));
+if(!have){
+const {error}=await sb.from('sales').insert([{
+item_id:null,item_name:'交通費 秋葉原駅→新宿駅 往復',quantity:1,amount:-418,
+channel:'JR（IC）',sold_at:'2026-12-22',receipt_url:null,
+notes:'[出費] 電車代20261222秋葉原新宿-#1 秋葉原駅⇔新宿駅 往復 IC209円×2＝418円',updated_by:user.email
+}]);
+if(error)throw error;
+await sb.from('activity').insert({actor:user.email,action:'出費記録',detail:'電車代 秋葉原→新宿 往復209円×2＝418円 '+AKSJ_MARKER});
+}
+const {data:after,error:afterErr}=await sb.from('sales').select('*').eq('sold_at','2026-12-22').ilike('notes','%電車代20261222秋葉原新宿%');
+if(afterErr)throw afterErr;
+const marked=(after||[]).filter(x=>/電車代20261222秋葉原新宿-#\d+/.test(String(x.notes||'')));
+const total=marked.reduce((a,x)=>a+Math.abs(+x.amount||0),0);
+if(marked.length!==1||total!==418)throw new Error('登録後の確認で件数・合計が合いません: '+marked.length+'件・'+yen(total));
+const {data:allSales,error:allErr}=await sb.from('sales').select('amount,item_name,notes');
+if(allErr)throw allErr;
+const expRows=(allSales||[]).filter(isExpense);
+const expTotal=expRows.reduce((a,x)=>a+expenseAmt(x),0);
+const saleTotal=(allSales||[]).filter(x=>!isExpense(x)).reduce((a,x)=>a+(+x.amount||0),0);
+history.replaceState(null,'',location.pathname+location.hash);
+await load();switchTab('sales');
+const ep=document.getElementById('expensePanel');if(ep)ep.open=true;
+setApplyStatus('登録完了：電車代（秋葉原駅⇔新宿駅 往復）209円×2＝418円を出費に入れました\n出費合計 '+yen(expTotal)+'（'+expRows.length+'件）／売上合計 '+yen(saleTotal)+'／売上−出費 '+yen(saleTotal-expTotal),true);
+return true;
+}catch(err){
+setApplyStatus('電車代の出費登録に失敗しました。\n'+(err&&err.message?err.message:String(err))+'\n同じURLをもう一度開くと、不足分だけ再試行します。',false);
+return false;
+}
+}
+
 
 init();
 </script></body></html>
