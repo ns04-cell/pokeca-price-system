@@ -470,6 +470,7 @@ async function load(){resultCount&&(resultCount.textContent='読み込み中…'
  maybeApplyAkiba20261222();
  maybeApplyHachiojiAppraisal1209();
  maybeApplyAkibaShinjukuExpense();
+ maybeApplyChargeSpotExpense();
  maybeApplySnkrdunkSale20261222();
  maybeApplyCardwingsSale20261222();
  maybeApplyAkibaFix20261222();
@@ -479,9 +480,10 @@ async function load(){resultCount&&(resultCount.textContent='読み込み中…'
  maybeApplyHareruya2Sale2_20261222();
  maybeApplyAnnexAppraisal20261222();
  maybeApplyAnnexAppraisal2_20261222();
- maybeApplyAnnexSale20261222();
  maybeApplyTowerPurchasePoints20261222();
  maybeApplyAnnexPurchasePoints20261222();
+ maybeApplyAnnexSale20261222();
+ maybeApplyCardwingsPurchase20261222();
 }
 function shopRange(it){
  const ps=storePrices.filter(p=>p.item_id===it.id&&p.buy_price!=null).map(p=>p.buy_price);
@@ -3478,6 +3480,61 @@ return false;
 }
 }
 
+// 2026-12-22 ChargeSPOT（モバイルバッテリーレンタル）利用料430円を出費へ登録するURL。
+// ログイン済みで?apply=expense-20261222-chargespot-v1 を開くと実行する。フラグ 'pc-expense-20261222-chargespot' は成功時にだけ立てる。
+// 出費は sales へ金額マイナスで1行入れる（売上とは別表示）。
+// 再実行しても不足分だけ投入し二重記録しない。検算として「このマーカー分を除いた出費合計＋430円＝登録後の出費合計」を必須チェックにする。
+const CSP_APPLY_PARAM='expense-20261222-chargespot-v1';
+const CSP_MARKER='[ChargeSPOT経費20261222]';
+const CSP_DONE_FLAG='pc-expense-20261222-chargespot';
+let cspApplyStarted=false;
+async function maybeApplyChargeSpotExpense(){
+if(cspApplyStarted)return;
+if(new URLSearchParams(location.search).get('apply')!==CSP_APPLY_PARAM)return;
+if(!user)return;
+if(localStorage.getItem(CSP_DONE_FLAG))return;
+cspApplyStarted=true;
+const ok=await runChargeSpotExpense();
+if(ok)localStorage.setItem(CSP_DONE_FLAG,'1');
+}
+async function runChargeSpotExpense(){
+try{
+setApplyStatus('ChargeSPOT利用料430円を出費に登録しています…');
+const {data:existing,error:selErr}=await sb.from('sales').select('*').eq('sold_at','2026-12-22').ilike('notes','%ChargeSPOT経費20261222%');
+if(selErr)throw selErr;
+const have=(existing||[]).some(x=>/ChargeSPOT経費20261222-#1/.test(String(x.notes||'')));
+if(!have){
+const {error}=await sb.from('sales').insert([{
+item_id:null,item_name:'ChargeSPOT モバイルバッテリーレンタル',quantity:1,amount:-430,
+channel:'ChargeSPOT',sold_at:'2026-12-22',receipt_url:null,
+notes:'[出費] ChargeSPOT経費20261222-#1 ChargeSPOT利用料430円 貸出 2026-12-22 19:29 カードキングダム秋葉原店／返却 22:12 ファミリーマート秋葉原ラジオ会館店／利用時間2時間43分（秋葉原でのポケカ販売活動中の充電）',updated_by:user.email
+}]);
+if(error)throw error;
+await sb.from('activity').insert({actor:user.email,action:'出費記録',detail:'ChargeSPOT利用料 430円（貸出 カードキングダム秋葉原店／返却 ファミリーマート秋葉原ラジオ会館店） '+CSP_MARKER});
+}
+const {data:after,error:afterErr}=await sb.from('sales').select('*').eq('sold_at','2026-12-22').ilike('notes','%ChargeSPOT経費20261222%');
+if(afterErr)throw afterErr;
+const marked=(after||[]).filter(x=>/ChargeSPOT経費20261222-#\d+/.test(String(x.notes||'')));
+const markedTotal=marked.reduce((a,x)=>a+Math.abs(+x.amount||0),0);
+if(marked.length!==1||markedTotal!==430)throw new Error('登録後の確認で件数・合計が合いません: '+marked.length+'件・'+yen(markedTotal));
+const {data:allSales,error:allErr}=await sb.from('sales').select('amount,item_name,notes');
+if(allErr)throw allErr;
+const expRows=(allSales||[]).filter(isExpense);
+const expTotal=expRows.reduce((a,x)=>a+expenseAmt(x),0);
+const baseExpTotal=expRows.filter(x=>!/ChargeSPOT経費20261222/.test(String(x.notes||''))).reduce((a,x)=>a+expenseAmt(x),0);
+if(expTotal!==baseExpTotal+430)throw new Error('出費合計の検算が合いません: 登録前（この分を除く）'+yen(baseExpTotal)+'＋430円 ≠ 登録後 '+yen(expTotal));
+const saleTotal=(allSales||[]).filter(x=>!isExpense(x)).reduce((a,x)=>a+(+x.amount||0),0);
+history.replaceState(null,'',location.pathname+location.hash);
+await load();switchTab('sales');
+const ep=document.getElementById('expensePanel');if(ep)ep.open=true;
+setApplyStatus('登録完了：ChargeSPOT利用料430円を出費に入れました\n出費合計 '+yen(expTotal)+'（'+expRows.length+'件）／売上合計 '+yen(saleTotal)+'／売上−出費 '+yen(saleTotal-expTotal),true);
+return true;
+}catch(err){
+setApplyStatus('ChargeSPOT利用料の出費登録に失敗しました。\n'+(err&&err.message?err.message:String(err))+'\n同じURLをもう一度開くと、不足分だけ再試行します。',false);
+return false;
+}
+}
+
 
 // 2026-12-22 スニダントレカ秋葉原店：査定17件・169,300円＋売却109点・238,300円（個別17点＋SARまとめ92点）の反映用URL。
 // ログイン済みで ?apply=snkrdunk-sale-20261222-v1 を開くと実行する。
@@ -4781,100 +4838,6 @@ async function runAnnexAppraisal2Apply(){
  }
 }
 
-// 2026-12-22 ハレツー秋葉原タワー店でポイント購入した2点を在庫（購入）へ登録するURL。
-// ログイン済みで ?apply=tower-purchase-points-20261222-v1 を開くと実行する。フラグ 'pc-tower-purchase-points-20261222' は成功時にだけ立てる。
-// 現金支払い¥0（小計1,800円をポイントで全額調整）のため、sales（売上・購入出費）には一切記録しない。在庫（items）へだけ追加する。
-// 購入価格（ポイント相当額）は items.notes に記録し、マーカーで冪等化する（再実行しても不足分だけ追加）。
-const TWP_APPLY_PARAM='tower-purchase-points-20261222-v1';
-const TWP_DONE_FLAG='pc-tower-purchase-points-20261222';
-const TWP_STORE='晴れる屋2 秋葉原タワー店';
-const TWP_MARKER='[タワーポイント購入20261222]';
-// [連番, 表示名, 在庫名, 型番, 購入価格（ポイント相当額）, 数量]
-const TWP_LIST=[[1,"AZの安らぎ SR","AZの安らぎ","M4 108/083",500,1],[2,"ザマゼンタV UR","ザマゼンタV","S4a 330/190",1300,1]];
-let twpApplyStarted=false;
-async function maybeApplyTowerPurchasePoints20261222(){
- if(twpApplyStarted)return;
- if(new URLSearchParams(location.search).get('apply')!==TWP_APPLY_PARAM)return;
- if(!user)return;
- if(localStorage.getItem(TWP_DONE_FLAG))return;
- twpApplyStarted=true;
- const ok=await runTowerPurchasePointsApply();
- if(ok)localStorage.setItem(TWP_DONE_FLAG,'1');
-}
-async function runTowerPurchasePointsApply(){
- try{
-  setApplyStatus('ハレツー秋葉原タワー店のポイント購入2点を在庫に登録しています…');
-  const twpSum=TWP_LIST.reduce((a,x)=>a+x[4]*x[5],0);
-  const twpQty=TWP_LIST.reduce((a,x)=>a+x[5],0);
-  if(TWP_LIST.length!==2||twpSum!==1800||twpQty!==2)throw new Error('タワーポイント購入データの件数・合計が合いません: '+TWP_LIST.length+'件・'+twpQty+'点・'+yen(twpSum));
-  const [{data:allItems,error:itemErr},{data:allSales0,error:allErr0}]=await Promise.all([
-   sb.from('items').select('*'),
-   sb.from('sales').select('amount,quantity,item_name,notes')
-  ]);
-  if(itemErr)throw itemErr;if(allErr0)throw allErr0;
-  const salesAmt0=(allSales0||[]).reduce((a,x)=>a+(+x.amount||0),0);
-  const expAmt0=(allSales0||[]).filter(x=>isExpense(x)).reduce((a,x)=>a+(+x.amount||0),0);
-  const numPart=c=>{const m=String(c||'').match(/(\d+)\s*\/\s*(\d+)\s*$/);return m?(+m[1])+'/'+(+m[2]):'';};
-  const matchItem=(name,code)=>{
-   const byName=(allItems||[]).filter(it=>it.name===name);
-   if(code){
-    const exact=byName.filter(it=>normCardCode(it.code)===normCardCode(code));
-    if(exact.length)return exact[0];
-    const byNum=byName.filter(it=>numPart(code)!==''&&numPart(it.code)===numPart(code));
-    if(byNum.length===1)return byNum[0];
-    return null;
-   }
-   if(byName.length===1)return byName[0];
-   return null;
-  };
-  let changed=false;
-  for(const x of TWP_LIST){
-   const mark=TWP_MARKER+'-#'+x[0];
-   const already=(allItems||[]).some(it=>String(it.notes||'').includes(mark));
-   if(already)continue;
-   const note='2026-12-22 ハレツー秋葉原タワー店でポイント購入（現金支払い¥0） 購入価格'+x[4].toLocaleString()+'円（ポイント相当額） '+mark;
-   const item=matchItem(x[2],x[3]);
-   if(item){
-    const newQty=(+item.quantity||0)+x[5];
-    const newNotes=(String(item.notes||'')?String(item.notes)+' ':'')+note;
-    const {error}=await sb.from('items').update({quantity:newQty,notes:newNotes,updated_by:user.email,updated_at:new Date().toISOString()}).eq('id',item.id);
-    if(error)throw error;
-    item.quantity=newQty;item.notes=newNotes;
-   }else{
-    const {data:ins,error:insErr}=await sb.from('items').insert({name:x[2],code:x[3]||'',quantity:x[5],category:'カード',condition:'',notes:note,updated_by:user.email}).select('*').single();
-    if(insErr)throw insErr;
-    allItems.push(ins);
-   }
-   changed=true;
-  }
-  // 反映後の確認：マーカー付き在庫が各行ちょうど1件あること、売上・出費の合計が変わっていないこと
-  const [{data:itemsAfter,error:iaErr},{data:allSales,error:allErr}]=await Promise.all([
-   sb.from('items').select('*'),
-   sb.from('sales').select('amount,quantity,item_name,notes')
-  ]);
-  if(iaErr)throw iaErr;if(allErr)throw allErr;
-  for(const x of TWP_LIST){
-   const n=(itemsAfter||[]).filter(it=>String(it.notes||'').includes(TWP_MARKER+'-#'+x[0])).length;
-   if(n!==1)throw new Error('タワーポイント購入の確認が合いません: '+x[1]+' のマーカー付き在庫が'+n+'件');
-  }
-  const salesAmt1=(allSales||[]).reduce((a,x)=>a+(+x.amount||0),0);
-  const expAmt1=(allSales||[]).filter(x=>isExpense(x)).reduce((a,x)=>a+(+x.amount||0),0);
-  if(salesAmt1!==salesAmt0||expAmt1!==expAmt0)throw new Error('売上・出費の合計が変わってしまいました: 売上 '+yen(salesAmt0)+'→'+yen(salesAmt1)+'／出費 '+yen(expAmt0)+'→'+yen(expAmt1));
-  if(changed){
-   const {data:logs}=await sb.from('activity').select('id').eq('action','購入記録').ilike('detail','%タワーポイント購入20261222%').limit(1);
-   if(!(logs||[]).length)await sb.from('activity').insert({actor:user.email,action:'購入記録',detail:'ハレツー秋葉原タワー店 ポイント購入2点（AZの安らぎ SR 500円／ザマゼンタV UR 1,300円・ポイント相当額、現金支払い¥0）を在庫に追加 '+TWP_MARKER});
-  }
-  const stock=(itemsAfter||[]).reduce((a,x)=>a+(+x.quantity||0),0);
-  history.replaceState(null,'',location.pathname+location.hash);
-  await load();switchTab('inventory');
-  setApplyStatus('反映完了：ハレツー秋葉原タワー店 ポイント購入2点・'+yen(twpSum)+'（ポイント相当額）を在庫に追加しました\nAZの安らぎ SR '+yen(500)+'／ザマゼンタV UR '+yen(1300)+'\n現金支払い¥0のため、購入・出費合計と売上には影響していません。／在庫合計 '+stock.toLocaleString()+'点',true);
-  return true;
- }catch(err){
-  setApplyStatus('タワーポイント購入の反映に失敗しました。\n'+(err&&err.message?err.message:String(err))+'\n同じURLをもう一度開くと、不足分だけ再試行します。',false);
-  return false;
- }
-}
-
 
 // ===== 2026-12-22 晴れる屋2 秋葉原アネックス店：売却レシート77点・170,150円（71行）の反映用URL =====
 // ログイン済みで ?apply=annex-sale-20261222-v1 を開くと実行する。
@@ -4890,7 +4853,7 @@ const ANXS_APPLY_PARAM='annex-sale-20261222-v1';
 const ANXS_DONE_FLAG='annex-sale-apply-20261222';
 const ANXS_SALE_MARKER='[晴れる屋2アネックス売却レシート20261222]';
 // [連番（レシート明細の行番号。70=メガゲンガーex SARは登録済みのため欠番）, 表示名, 照合名, 型番, 単価, 数量]
-const ANXS_LIST=[[1,"ミュウツー AR","ミュウツー","SV2a 183/165",1800,1],[2,"バリヤード AR","バリヤード","SV2a 179/165",650,2],[3,"プルリル AR","プルリル","SV11W 124/086",1100,1],[4,"シンボラー AR","シンボラー","SV11W 118/086",250,1],[5,"タマゲタケ AR","タマゲタケ","SV11B 095/086",750,1],[6,"モンメン AR","モンメン","SV11W 090/086",400,1],[7,"シキジカ AR","シキジカ","SV11W 091/086",750,1],[8,"メブキジカ AR","メブキジカ","SV11W 092/086",550,1],[9,"カブルモ AR","カブルモ","SV11B 094/086",650,2],[10,"ヤナッキー AR","ヤナッキー","SV11B 090/086",250,1],[11,"カスミのコダック AR","カスミのコダック","SV9a 071/063",2700,1],[12,"ヒトモシ AR","ヒトモシ","SV11B 100/086",950,1],[13,"クイタラン AR","クイタラン","SV11W 101/086",300,1],[14,"ヤブクロン AR","ヤブクロン","SV11W 138/086",650,1],[15,"ダストダス AR","ダストダス","SV11W 139/086",250,1],[16,"ジヘッド AR","ジヘッド","SV11W 143/086",300,2],[17,"ズルズキン AR","ズルズキン","SV11W 137/086",300,1],[18,"Nのレシラム AR","Nのレシラム","SV9 109/100",800,3],[19,"ワシボン AR","ワシボン","SV11W 156/086",300,1],[20,"カビゴン AR","カビゴン","SV2a 181/165",1200,1],[21,"ゴーリキー AR","ゴーリキー","SV2a 177/165",650,1],[22,"ナゲキ AR","ナゲキ","SV11B 134/086",400,1],[23,"ダゲキ AR","ダゲキ","SV11W 128/086",250,1],[24,"グラードン AR","グラードン","SV3a 069/062",2100,1],[25,"化石研究員 SR","化石研究員","XY3 101/096",6000,1],[26,"ピカチュウ&ゼクロムGX HR","ピカチュウ&ゼクロムGX","SM9 112/095",27000,1],[27,"ゲンガーex SR","ゲンガーex","SV5K 088/071",3500,1],[28,"ミュウVMAX UR","ミュウVMAX","S8b 280/184",6500,1],[29,"エーテル財団職員 SR","エーテル財団職員","SM8b 151/150",2300,1],[30,"カメール:マスターボールミラー U","カメール:マスターボールミラー","SV2a-Ma 008/165",1800,1],[31,"ニンフィア:マスターボールミラー","ニンフィア:マスターボールミラー","SV8a-Ma 068/187",2700,1],[32,"リザード AR","リザード","SV2a 169/165",1400,1],[33,"シルヴァディGX SSR","シルヴァディGX","SM8b 242/150",1300,1],[34,"基本雷エネルギー PROMO","基本雷エネルギー","SV-P 283/SV-P",100,1],[35,"基本草エネルギー PROMO","基本草エネルギー","SV-P 280/SV-P",100,1],[36,"ヒビキの冒険 SAR","ヒビキの冒険","SV9a 089/063",3800,1],[37,"サーフゴーex SAR","サーフゴーex","SV3a 087/062",3600,1],[38,"ピジョットex SAR","ピジョットex","SV3 136/108",2100,1],[39,"バオッキーVSTAR SAR","バオッキーVSTAR","S12a 214/172",3000,1],[40,"トドロクツキex SAR","トドロクツキex","SV8a 218/187",1700,1],[41,"メロエッタex SAR","メロエッタex","SV11B 170/086",2500,1],[42,"ハピナスV CSR","ハピナスV","S8b 254/184",1400,1],[43,"ロトム図鑑 UR","ロトム図鑑","SM1S 072/060",4500,1],[44,"基本雷エネルギー UR","基本雷エネルギー","SV1V 108/078",1200,1],[45,"なかよしポフィン UR","なかよしポフィン","SV6 133/101",750,1],[46,"ミュウツーVSTAR HR","ミュウツーVSTAR","S10b 084/071",5300,1],[47,"ツボツボGX HR","ツボツボGX","SM8 104/095",4500,1],[48,"トウコ SR","トウコ","SV11W 166/086",1600,2],[49,"ロケット団のラムダ SR","ロケット団のラムダ","SV10 122/098",2100,1],[50,"バリヤード AR","バリヤード","SV2a 179/165",300,1],[51,"ビリジオン AR","ビリジオン","SV11W 095/086",400,1],[52,"モンメン AR","モンメン","SV11W 090/086",200,1],[53,"クマシュン AR","クマシュン","SV11B 113/086",400,1],[54,"カスミのコダック AR","カスミのコダック","SV9a 071/063",2000,1],[55,"エンブオー AR","エンブオー","SV11W 098/086",100,1],[56,"グラードン AR","グラードン","SV3a 069/062",1200,1],[57,"リーリエのピッピex SAR","リーリエのピッピex","MC 765/742",17600,1],[58,"ニンフィアVMAX HR","ニンフィアVMAX","S6a 092/069",4400,1],[59,"ゲッコウガGX SSR","ゲッコウガGX","SM8b 216/150",13200,1],[60,"基本炎エネルギー PROMO","基本炎エネルギー","SV-P 281/SV-P",50,1],[61,"基本水エネルギー PROMO","基本水エネルギー","SV-P 282/SV-P",50,1],[62,"ヒビキの冒険 SAR","ヒビキの冒険","SV9a 089/063",2200,1],[63,"ボーマンダex SAR","ボーマンダex","SV9 129/100",1900,1],[64,"トゲピー&ピィ&ププリンGX RR","トゲピー&ピィ&ププリンGX","SM12a 094/173",700,1],[65,"ラニュイ SR","ラニュイ","SM8b 160/150",1900,1],[66,"メガガルーラex SAR","メガガルーラex","M1S 089/063",1400,1],[67,"バリヤードGX SR","バリヤードGX","SM6b 069/066",1700,1],[68,"ボスの指令(アカギ) SR","ボスの指令(アカギ)","S12a 250/172",1100,1],[69,"エーフィ&デオキシスGX SR","エーフィ&デオキシスGX","SM12a 176/173",5100,1],[71,"マグカルゴGX SR","マグカルゴGX","SM7a 062/060",200,1],[72,"モンジャラ AR","モンジャラ","SV2a 178/165",200,1]];
+const ANXS_LIST=[[1,"ミュウツー AR","ミュウツー","SV2a 183/165",1800,1],[2,"バリヤード AR","バリヤード","SV2a 179/165",650,2],[3,"プルリル AR","プルリル","SV11W 124/086",1100,1],[4,"シンボラー AR","シンボラー","SV11W 118/086",250,1],[5,"タマゲタケ AR","タマゲタケ","SV11B 095/086",750,1],[6,"モンメン AR","モンメン","SV11W 090/086",400,1],[7,"シキジカ AR","シキジカ","SV11W 091/086",750,1],[8,"メブキジカ AR","メブキジカ","SV11W 092/086",550,1],[9,"カブルモ AR","カブルモ","SV11B 094/086",650,2],[10,"ヤナッキー AR","ヤナッキー","SV11B 090/086",250,1],[11,"カスミのコダック AR","カスミのコダック","SV9a 071/063",2700,1],[12,"ヒトモシ AR","ヒトモシ","SV11B 100/086",950,1],[13,"クイタラン AR","クイタラン","SV11W 101/086",300,1],[14,"ヤブクロン AR","ヤブクロン","SV11W 138/086",650,1],[15,"ダストダス AR","ダストダス","SV11W 139/086",250,1],[16,"ジヘッド AR","ジヘッド","SV11W 143/086",300,2],[17,"ズルズキン AR","ズルズキン","SV11W 137/086",300,1],[18,"Nのレシラム AR","Nのレシラム","SV9 109/100",800,3],[19,"ワシボン AR","ワシボン","SV11W 156/086",300,1],[20,"カビゴン AR","カビゴン","SV2a 181/165",1200,1],[21,"ゴーリキー AR","ゴーリキー","SV2a 177/165",650,1],[22,"ナゲキ AR","ナゲキ","SV11B 134/086",400,1],[23,"ダゲキ AR","ダゲキ","SV11W 128/086",250,1],[24,"グラードン AR","グラードン","SV3a 069/062",2100,1],[25,"化石研究員 SR","化石研究員","XY3 101/096",6000,1],[26,"ピカチュウ&ゼクロムGX HR","ピカチュウ&ゼクロムGX","SM9 112/095",27000,1],[27,"ゲンガーex SR","ゲンガーex","SV5K 088/071",3500,1],[28,"ミュウVMAX UR","ミュウVMAX","S8b 280/184",6500,1],[29,"エーテル財団職員 SR","エーテル財団職員","SM8b 151/150",2300,1],[30,"カメール:マスターボールミラー U","カメール:マスターボールミラー","SV2a-Ma 008/165",1800,1],[31,"ニンフィア:マスターボールミラー","ニンフィア:マスターボールミラー","SV8a-Ma 068/187",2700,1],[32,"リザード AR","リザード","SV2a 169/165",1400,1],[33,"シルヴァディGX SSR","シルヴァディGX","SM8b 242/150",1300,1],[34,"基本雷エネルギー PROMO","基本雷エネルギー","SV-P 283/SV-P",100,1],[35,"基本草エネルギー PROMO","基本草エネルギー","SV-P 280/SV-P",100,1],[36,"ヒビキの冒険 SAR","ヒビキの冒険","SV9a 089/063",3800,1],[37,"サーフゴーex SAR","サーフゴーex","SV3a 087/062",3600,1],[38,"ピジョットex SAR","ピジョットex","SV3 136/108",2100,1],[39,"バオッキーVSTAR SAR","バオッキーVSTAR","S12a 214/172",3000,1],[40,"トドロクツキex SAR","トドロクツキex","SV8a 218/187",1700,1],[41,"メロエッタex SAR","メロエッタex","SV11B 170/086",2500,1],[42,"ハピナスV CSR","ハピナスV","S8b 254/184",1400,1],[43,"ロトム図鑑 UR","ロトム図鑑","SM1S 072/060",4500,1],[44,"基本雷エネルギー UR","基本雷エネルギー","SV1V 108/078",1200,1],[45,"なかよしポフィン UR","なかよしポフィン","SV6 133/101",750,1],[46,"ミュウツーVSTAR HR","ミュウツーVSTAR","S10b 084/071",5300,1],[47,"ツボツボGX HR","ツボツボGX","SM8 104/095",4500,1],[48,"トウコ SR","トウコ","SV11W 166/086",1600,2],[49,"ロケット団のラムダ SR","ロケット団のラムダ","SV10 122/098",2100,1],[50,"バリヤード AR","バリヤード","SV2a 179/165",300,1],[51,"ビリジオン AR","ビリジオン","SV11W 095/086",400,1],[52,"モンメン AR","モンメン","SV11W 090/086",200,1],[53,"クマシュン AR","クマシュン","SV11B 113/086",400,1],[54,"カスミのコダック AR","カスミのコダック","SV9a 071/063",2000,1],[55,"エンブオー AR","エンブオー","SV11W 098/086",100,1],[56,"グラードン AR","グラードン","SV3a 069/062",1200,1],[57,"リーリエのピッピex SAR","リーリエのピッピex","MC 765/742",17600,1],[58,"ニンフィアVMAX HR","ニンフィアVMAX","S6a 092/069",4400,1],[59,"ゲッコウガGX SSR","ゲッコウガGX","SM8b 216/150",13200,1],[60,"基本炎エネルギー PROMO","基本炎エネルギー","SV-P 281/SV-P",50,1],[61,"基本水エネルギー PROMO","基本水エネルギー","SV-P 282/SV-P",50,1],[62,"ヒビキの冒険 SAR","ヒビキの冒険","SV9a 089/063",2200,1],[63,"ボーマンダex SAR","ボーマンダex","SV9 129/100",1900,1],[64,"トゲピー&ピィ&ププリンGX RR","トゲピー&ピィ&ププリンGX","SM12a 094/173",700,1],[65,"ラニュイ SR","ラニュイ","SM8b 160/150",1900,1],[66,"メガガルーラex SAR","メガガルーラex","M1S 089/063",1400,1],[67,"バリヤードGX SR","バリヤードGX","SM6b 069/066",1700,1],[68,"ボスの指令（アカギ） SR","ボスの指令（アカギ）","S12a 250/172",1100,1],[69,"エーフィ&デオキシスGX SR","エーフィ&デオキシスGX","SM12a 176/173",5100,1],[71,"マグカルゴGX SR","マグカルゴGX","SM7a 062/060",200,1],[72,"モンジャラ AR","モンジャラ","SV2a 178/165",200,1]];
 let anxsApplyStarted=false;
 async function maybeApplyAnnexSale20261222(){
  if(anxsApplyStarted)return;
@@ -5036,6 +4999,100 @@ async function runAnnexSaleApply(){
  }
 }
 
+// 2026-12-22 ハレツー秋葉原タワー店でポイント購入した2点を在庫（購入）へ登録するURL。
+// ログイン済みで ?apply=tower-purchase-points-20261222-v1 を開くと実行する。フラグ 'pc-tower-purchase-points-20261222' は成功時にだけ立てる。
+// 現金支払い¥0（小計1,800円をポイントで全額調整）のため、sales（売上・購入出費）には一切記録しない。在庫（items）へだけ追加する。
+// 購入価格（ポイント相当額）は items.notes に記録し、マーカーで冪等化する（再実行しても不足分だけ追加）。
+const TWP_APPLY_PARAM='tower-purchase-points-20261222-v1';
+const TWP_DONE_FLAG='pc-tower-purchase-points-20261222';
+const TWP_STORE='晴れる屋2 秋葉原タワー店';
+const TWP_MARKER='[タワーポイント購入20261222]';
+// [連番, 表示名, 在庫名, 型番, 購入価格（ポイント相当額）, 数量]
+const TWP_LIST=[[1,"AZの安らぎ SR","AZの安らぎ","M4 108/083",500,1],[2,"ザマゼンタV UR","ザマゼンタV","S4a 330/190",1300,1]];
+let twpApplyStarted=false;
+async function maybeApplyTowerPurchasePoints20261222(){
+ if(twpApplyStarted)return;
+ if(new URLSearchParams(location.search).get('apply')!==TWP_APPLY_PARAM)return;
+ if(!user)return;
+ if(localStorage.getItem(TWP_DONE_FLAG))return;
+ twpApplyStarted=true;
+ const ok=await runTowerPurchasePointsApply();
+ if(ok)localStorage.setItem(TWP_DONE_FLAG,'1');
+}
+async function runTowerPurchasePointsApply(){
+ try{
+  setApplyStatus('ハレツー秋葉原タワー店のポイント購入2点を在庫に登録しています…');
+  const twpSum=TWP_LIST.reduce((a,x)=>a+x[4]*x[5],0);
+  const twpQty=TWP_LIST.reduce((a,x)=>a+x[5],0);
+  if(TWP_LIST.length!==2||twpSum!==1800||twpQty!==2)throw new Error('タワーポイント購入データの件数・合計が合いません: '+TWP_LIST.length+'件・'+twpQty+'点・'+yen(twpSum));
+  const [{data:allItems,error:itemErr},{data:allSales0,error:allErr0}]=await Promise.all([
+   sb.from('items').select('*'),
+   sb.from('sales').select('amount,quantity,item_name,notes')
+  ]);
+  if(itemErr)throw itemErr;if(allErr0)throw allErr0;
+  const salesAmt0=(allSales0||[]).reduce((a,x)=>a+(+x.amount||0),0);
+  const expAmt0=(allSales0||[]).filter(x=>isExpense(x)).reduce((a,x)=>a+(+x.amount||0),0);
+  const numPart=c=>{const m=String(c||'').match(/(\d+)\s*\/\s*(\d+)\s*$/);return m?(+m[1])+'/'+(+m[2]):'';};
+  const matchItem=(name,code)=>{
+   const byName=(allItems||[]).filter(it=>it.name===name);
+   if(code){
+    const exact=byName.filter(it=>normCardCode(it.code)===normCardCode(code));
+    if(exact.length)return exact[0];
+    const byNum=byName.filter(it=>numPart(code)!==''&&numPart(it.code)===numPart(code));
+    if(byNum.length===1)return byNum[0];
+    return null;
+   }
+   if(byName.length===1)return byName[0];
+   return null;
+  };
+  let changed=false;
+  for(const x of TWP_LIST){
+   const mark=TWP_MARKER+'-#'+x[0];
+   const already=(allItems||[]).some(it=>String(it.notes||'').includes(mark));
+   if(already)continue;
+   const note='2026-12-22 ハレツー秋葉原タワー店でポイント購入（現金支払い¥0） 購入価格'+x[4].toLocaleString()+'円（ポイント相当額） '+mark;
+   const item=matchItem(x[2],x[3]);
+   if(item){
+    const newQty=(+item.quantity||0)+x[5];
+    const newNotes=(String(item.notes||'')?String(item.notes)+' ':'')+note;
+    const {error}=await sb.from('items').update({quantity:newQty,notes:newNotes,updated_by:user.email,updated_at:new Date().toISOString()}).eq('id',item.id);
+    if(error)throw error;
+    item.quantity=newQty;item.notes=newNotes;
+   }else{
+    const {data:ins,error:insErr}=await sb.from('items').insert({name:x[2],code:x[3]||'',quantity:x[5],category:'カード',condition:'',notes:note,updated_by:user.email}).select('*').single();
+    if(insErr)throw insErr;
+    allItems.push(ins);
+   }
+   changed=true;
+  }
+  // 反映後の確認：マーカー付き在庫が各行ちょうど1件あること、売上・出費の合計が変わっていないこと
+  const [{data:itemsAfter,error:iaErr},{data:allSales,error:allErr}]=await Promise.all([
+   sb.from('items').select('*'),
+   sb.from('sales').select('amount,quantity,item_name,notes')
+  ]);
+  if(iaErr)throw iaErr;if(allErr)throw allErr;
+  for(const x of TWP_LIST){
+   const n=(itemsAfter||[]).filter(it=>String(it.notes||'').includes(TWP_MARKER+'-#'+x[0])).length;
+   if(n!==1)throw new Error('タワーポイント購入の確認が合いません: '+x[1]+' のマーカー付き在庫が'+n+'件');
+  }
+  const salesAmt1=(allSales||[]).reduce((a,x)=>a+(+x.amount||0),0);
+  const expAmt1=(allSales||[]).filter(x=>isExpense(x)).reduce((a,x)=>a+(+x.amount||0),0);
+  if(salesAmt1!==salesAmt0||expAmt1!==expAmt0)throw new Error('売上・出費の合計が変わってしまいました: 売上 '+yen(salesAmt0)+'→'+yen(salesAmt1)+'／出費 '+yen(expAmt0)+'→'+yen(expAmt1));
+  if(changed){
+   const {data:logs}=await sb.from('activity').select('id').eq('action','購入記録').ilike('detail','%タワーポイント購入20261222%').limit(1);
+   if(!(logs||[]).length)await sb.from('activity').insert({actor:user.email,action:'購入記録',detail:'ハレツー秋葉原タワー店 ポイント購入2点（AZの安らぎ SR 500円／ザマゼンタV UR 1,300円・ポイント相当額、現金支払い¥0）を在庫に追加 '+TWP_MARKER});
+  }
+  const stock=(itemsAfter||[]).reduce((a,x)=>a+(+x.quantity||0),0);
+  history.replaceState(null,'',location.pathname+location.hash);
+  await load();switchTab('inventory');
+  setApplyStatus('反映完了：ハレツー秋葉原タワー店 ポイント購入2点・'+yen(twpSum)+'（ポイント相当額）を在庫に追加しました\nAZの安らぎ SR '+yen(500)+'／ザマゼンタV UR '+yen(1300)+'\n現金支払い¥0のため、購入・出費合計と売上には影響していません。／在庫合計 '+stock.toLocaleString()+'点',true);
+  return true;
+ }catch(err){
+  setApplyStatus('タワーポイント購入の反映に失敗しました。\n'+(err&&err.message?err.message:String(err))+'\n同じURLをもう一度開くと、不足分だけ再試行します。',false);
+  return false;
+ }
+}
+
 // 2026-12-22 ハレツー秋葉原アネックス店でポイント購入した3点を在庫（購入）へ登録するURL。
 // ログイン済みで ?apply=annex-purchase-points-20261222-v1 を開くと実行する。フラグ 'pc-annex-purchase-points-20261222' は成功時にだけ立てる。
 // 現金支払い¥0（小計9,200円をポイントで全額調整）のため、sales（売上・購入出費）には一切記録しない。在庫（items）へだけ追加する。
@@ -5129,6 +5186,95 @@ async function runAnnexPurchasePointsApply(){
   return false;
  }
 }
+
+// 2026-12-22 カードウィングス秋葉原駅前店で購入したユカリ SR（M3 108/080）500円を購入・出費へ登録し、在庫にも追加するURL。
+// ログイン済みで ?apply=cardwings-purchase-20261222-v1 を開くと実行する。フラグ 'pc-cardwings-purchase-20261222' は成功時にだけ立てる。
+// 支払いはポイント441円＋クレジット59円＝500円（本人が経費として登録を明示）。
+// 出費は sales へ金額マイナスで1行入れ、在庫（items）へは購入として1点追加する（同名・同型番の既存行があれば数量+1し、なければ新規作成）。
+// 再実行しても不足分だけ投入し二重記録しない。検算として「このマーカー分を除いた出費合計＋500円＝登録後の出費合計」を必須チェックにする。売上には触れない。
+const CWP_APPLY_PARAM='cardwings-purchase-20261222-v1';
+const CWP_MARKER='[カードウィングス購入20261222]';
+const CWP_DONE_FLAG='pc-cardwings-purchase-20261222';
+const CWP_STORE='カードウィングス秋葉原駅前店';
+let cwpApplyStarted=false;
+async function maybeApplyCardwingsPurchase20261222(){
+if(cwpApplyStarted)return;
+if(new URLSearchParams(location.search).get('apply')!==CWP_APPLY_PARAM)return;
+if(!user)return;
+if(localStorage.getItem(CWP_DONE_FLAG))return;
+cwpApplyStarted=true;
+const ok=await runCardwingsPurchaseApply();
+if(ok)localStorage.setItem(CWP_DONE_FLAG,'1');
+}
+async function runCardwingsPurchaseApply(){
+try{
+setApplyStatus('カードウィングス秋葉原駅前店の購入（ユカリ SR 500円）を出費と在庫に登録しています…');
+// 1) 出費：sales へ金額マイナスで1行
+const {data:existing,error:selErr}=await sb.from('sales').select('*').eq('sold_at','2026-12-22').ilike('notes','%カードウィングス購入20261222%');
+if(selErr)throw selErr;
+const haveExp=(existing||[]).some(x=>/カードウィングス購入20261222-#1/.test(String(x.notes||'')));
+if(!haveExp){
+const {error}=await sb.from('sales').insert([{
+item_id:null,item_name:'ユカリ SR',quantity:1,amount:-500,
+channel:CWP_STORE,sold_at:'2026-12-22',receipt_url:null,
+notes:'[出費] カードウィングス購入20261222-#1 ユカリ SR（M3 108/080）500円 ポイント441円＋クレジット59円、CARDWINGS秋葉原駅前店（2026-12-22 19:23 販売レシート）',
+updated_by:user.email
+}]);
+if(error)throw error;
+await sb.from('activity').insert({actor:user.email,action:'出費記録',detail:'カードウィングス秋葉原駅前店 購入 ユカリ SR（M3 108/080）500円（ポイント441円＋クレジット59円） '+CWP_MARKER});
+}
+// 2) 在庫：items へ購入として1点追加
+const {data:allItems,error:itemErr}=await sb.from('items').select('*');
+if(itemErr)throw itemErr;
+const itemMark=CWP_MARKER+'-#1';
+const haveItem=(allItems||[]).some(it=>String(it.notes||'').includes(itemMark));
+if(!haveItem){
+const note='2026-12-22 カードウィングス秋葉原駅前店で購入 500円（ポイント441円＋クレジット59円） '+itemMark;
+const byName=(allItems||[]).filter(it=>it.name==='ユカリ');
+let item=null;
+const exact=byName.filter(it=>normCardCode(it.code)===normCardCode('M3 108/080'));
+if(exact.length)item=exact[0];
+if(!item){const byCode=(allItems||[]).filter(it=>normCardCode(it.code)===normCardCode('M3 108/080'));if(byCode.length===1)item=byCode[0];}
+if(!item&&byName.length===1)item=byName[0];
+if(item){
+const newQty=(+item.quantity||0)+1;
+const newNotes=(String(item.notes||'')?String(item.notes)+' ':'')+note;
+const {error}=await sb.from('items').update({quantity:newQty,notes:newNotes,updated_by:user.email,updated_at:new Date().toISOString()}).eq('id',item.id);
+if(error)throw error;
+}else{
+const {error}=await sb.from('items').insert({name:'ユカリ',code:'M3 108/080',quantity:1,category:'カード',condition:'',notes:note,updated_by:user.email});
+if(error)throw error;
+}
+}
+// 3) 検算：出費マーカー1件・500円／出費合計が+500円／在庫マーカー1件
+const {data:after,error:afterErr}=await sb.from('sales').select('*').eq('sold_at','2026-12-22').ilike('notes','%カードウィングス購入20261222%');
+if(afterErr)throw afterErr;
+const marked=(after||[]).filter(x=>/カードウィングス購入20261222-#\d+/.test(String(x.notes||'')));
+const markedTotal=marked.reduce((a,x)=>a+Math.abs(+x.amount||0),0);
+if(marked.length!==1||markedTotal!==500)throw new Error('登録後の確認で出費の件数・合計が合いません: '+marked.length+'件・'+yen(markedTotal));
+const {data:itemsAfter,error:iaErr}=await sb.from('items').select('*');
+if(iaErr)throw iaErr;
+const markedItems=(itemsAfter||[]).filter(it=>String(it.notes||'').includes(itemMark));
+if(markedItems.length!==1)throw new Error('登録後の確認で在庫のマーカー付き行が合いません: '+markedItems.length+'件');
+const {data:allSales,error:allErr}=await sb.from('sales').select('amount,item_name,notes');
+if(allErr)throw allErr;
+const expRows=(allSales||[]).filter(isExpense);
+const expTotal=expRows.reduce((a,x)=>a+expenseAmt(x),0);
+const baseExpTotal=expRows.filter(x=>!/カードウィングス購入20261222/.test(String(x.notes||''))).reduce((a,x)=>a+expenseAmt(x),0);
+if(expTotal!==baseExpTotal+500)throw new Error('出費合計の検算が合いません: 登録前（この分を除く）'+yen(baseExpTotal)+'＋500円 ≠ 登録後 '+yen(expTotal));
+const saleTotal=(allSales||[]).filter(x=>!isExpense(x)).reduce((a,x)=>a+(+x.amount||0),0);
+const stock=(itemsAfter||[]).reduce((a,x)=>a+(+x.quantity||0),0);
+history.replaceState(null,'',location.pathname+location.hash);
+await load();switchTab('sales');
+const ep=document.getElementById('expensePanel');if(ep)ep.open=true;
+setApplyStatus('登録完了：カードウィングス秋葉原駅前店 購入 ユカリ SR（M3 108/080）500円を出費に入れ、在庫に1点追加しました\n支払い内訳：ポイント441円＋クレジット59円\n出費合計 '+yen(expTotal)+'（'+expRows.length+'件）／売上合計 '+yen(saleTotal)+'／売上−出費 '+yen(saleTotal-expTotal)+'／在庫合計 '+stock.toLocaleString()+'点',true);
+return true;
+}catch(err){
+setApplyStatus('カードウィングス購入の登録に失敗しました。\n'+(err&&err.message?err.message:String(err))+'\n同じURLをもう一度開くと、不足分だけ再試行します。',false);
+return false;
+}
+}
+
 
 init();
 </script></body></html>
