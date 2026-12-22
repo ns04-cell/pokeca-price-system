@@ -478,6 +478,7 @@ async function load(){resultCount&&(resultCount.textContent='読み込み中…'
  maybeApplyHareruya2Sale20261222();
  maybeApplyHareruya2Sale2_20261222();
  maybeApplyAnnexAppraisal20261222();
+ maybeApplyAnnexAppraisal2_20261222();
 }
 function shopRange(it){
  const ps=storePrices.filter(p=>p.item_id===it.id&&p.buy_price!=null).map(p=>p.buy_price);
@@ -4694,6 +4695,85 @@ async function runAnnexAppraisalApply(){
   return true;
  }catch(err){
   setApplyStatus('晴れる屋2アネックス分の反映に失敗しました。\n'+(err&&err.message?err.message:String(err))+'\n同じURLをもう一度開くと、不足分だけ再試行します。',false);
+  return false;
+ }
+}
+
+// ===== 2026-12-22 晴れる屋2 秋葉原アネックス店：追加の査定6件（買取見積書で型番確定・すべて売らなかった分）の反映用URL =====
+// ログイン済みで ?apply=annex-appraisal-20261222-v2 を開くと実行する。
+// v1（annex-appraisal-20261222-v1）とは別キー・別マーカー [査定20261222-晴れる屋2アネックス追加#N] で冪等化し、v1の5件とは重複登録しない。
+// 1回限りフラグは localStorage の 'annex-apply2-20261222' を使い、ログイン済みのときだけ判定し、成功したときにだけ立てる。
+// 査定は store_prices へ不足分だけ投入する（buy_price は単価）。すべて査定のみ・売却なしで、在庫は変更しない。
+// 在庫・カードマスタと照合できなければ item_id なしで店舗の査定として記録する（v1のルガルガンと同じ扱い）。
+const ANX2_APPLY_PARAM='annex-appraisal-20261222-v2';
+const ANX2_DONE_FLAG='annex-apply2-20261222';
+const ANX2_MARK='査定20261222-晴れる屋2アネックス追加';
+// 追加査定（売らなかった分）：[連番, 表示名, 照合名, 型番, 査定額, 補足]
+const ANX2_EXTRA=[[6,"タロ SAR","タロ","SV7 131/102",300,"売らなかった／状態D"],[7,"マグカルゴGX HR","マグカルゴGX","SM7a 068/060",50,"売らなかった／状態D"],[8,"クチートGX HR","クチートGX","SM10a 065/054",100,"売らなかった／状態D"],[9,"グリーンの戦略 SR","グリーンの戦略","SM11 106/094",250,"売らなかった／状態D"],[10,"ガブリアス&ギラティナGX SR","ガブリアス&ギラティナGX","SM10a 059/054",500,"売らなかった／状態D"],[11,"セレビィ&フシギバナGX SR","セレビィ&フシギバナGX","SM9 096/095",150,"売らなかった／状態D"]];
+let anx2ApplyStarted=false;
+async function maybeApplyAnnexAppraisal2_20261222(){
+ if(anx2ApplyStarted)return;
+ if(new URLSearchParams(location.search).get('apply')!==ANX2_APPLY_PARAM)return;
+ if(!user)return;
+ if(localStorage.getItem(ANX2_DONE_FLAG))return;
+ anx2ApplyStarted=true;
+ const ok=await runAnnexAppraisal2Apply();
+ if(ok)localStorage.setItem(ANX2_DONE_FLAG,'1');
+}
+async function runAnnexAppraisal2Apply(){
+ try{
+  setApplyStatus('晴れる屋2 秋葉原アネックス店の追加査定6件を反映しています…');
+  const anx2Sum=ANX2_EXTRA.reduce((a,x)=>a+x[4],0);
+  if(ANX2_EXTRA.length!==6||anx2Sum!==1350)throw new Error('晴れる屋2アネックス追加査定データの件数・合計が合いません: '+ANX2_EXTRA.length+'件・'+yen(anx2Sum));
+  const [{data:allItems,error:itemErr},{data:existingPrices,error:priceErr}]=await Promise.all([
+   sb.from('items').select('*'),
+   sb.from('store_prices').select('*').eq('store_name',ANX_STORE).eq('checked_at','2026-12-22')
+  ]);
+  if(itemErr)throw itemErr;if(priceErr)throw priceErr;
+  const numPart=c=>{const m=String(c||'').match(/(\d+)\s*\/\s*(\d+)\s*$/);return m?(+m[1])+'/'+(+m[2]):'';};
+  const matchItem=(name,code)=>{
+   const byName=(allItems||[]).filter(it=>it.name===name);
+   if(code){
+    const exact=byName.filter(it=>normCardCode(it.code)===normCardCode(code));
+    if(exact.length)return exact[0];
+    const byNum=byName.filter(it=>numPart(code)!==''&&numPart(it.code)===numPart(code));
+    if(byNum.length===1)return byNum[0];
+    return null;
+   }
+   if(byName.length===1)return byName[0];
+   return null;
+  };
+  const havePrice=new Set((existingPrices||[]).map(p=>{const m=String(p.source||'').match(/査定20261222-晴れる屋2アネックス追加#(\d+)/);return m?+m[1]:null;}).filter(Boolean));
+  const priceRows=[];let unmatched=0;
+  for(const x of ANX2_EXTRA){
+   if(havePrice.has(x[0]))continue;
+   // 型番で在庫と照合できなければ、無理に紐付けず item_id なしで店舗の査定として登録する
+   const it=matchItem(x[2],x[3]);if(!it)unmatched++;
+   priceRows.push({item_id:it?it.id:null,store_name:ANX_STORE,buy_price:x[4],checked_at:'2026-12-22',
+    source:'2026-12-22店頭査定（売らなかった分・買取見積書で型番確定）：'+x[1]+(x[3]?'（'+x[3]+'）':'')+(x[5]?' ※'+x[5]:'')+' ['+ANX2_MARK+'#'+x[0]+']',updated_by:user.email});
+  }
+  const {data:foundStore}=await sb.from('stores').select('name').eq('name',ANX_STORE).limit(1);
+  if(!foundStore||!foundStore.length)await sb.from('stores').insert({name:ANX_STORE,area:'秋葉原',station:'秋葉原',memo:'2026-12-22査定・売却（地下スピード買取）',updated_by:user.email});
+  if(priceRows.length){
+   const {error}=await sb.from('store_prices').insert(priceRows);
+   if(error)throw error;
+  }
+  // 反映後の確認（v2マーカー分のみで検算する）
+  const {data:afterPrices,error:apErr}=await sb.from('store_prices').select('*').eq('store_name',ANX_STORE).eq('checked_at','2026-12-22');
+  if(apErr)throw apErr;
+  const pMarked=(afterPrices||[]).filter(p=>/査定20261222-晴れる屋2アネックス追加#\d+/.test(String(p.source||'')));
+  const pUnitTotal=pMarked.reduce((a,p)=>a+(+p.buy_price||0),0);
+  if(pMarked.length!==ANX2_EXTRA.length||pUnitTotal!==anx2Sum)throw new Error('晴れる屋2アネックス追加査定の確認が合いません: '+pMarked.length+'件・単価合計'+yen(pUnitTotal));
+  if(priceRows.length){
+   const {data:logs}=await sb.from('activity').select('id').eq('action','査定記録').ilike('detail','%査定20261222-晴れる屋2アネックス追加%').limit(1);
+   if(!(logs||[]).length)await sb.from('activity').insert({actor:user.email,action:'査定記録',detail:'晴れる屋2 秋葉原アネックス店 追加査定6件（売らなかった分・買取見積書で型番確定） [査定20261222-晴れる屋2アネックス追加]'});
+  }
+  history.replaceState(null,'',location.pathname+location.hash);
+  await load();switchTab('sales');
+  setApplyStatus('反映完了：晴れる屋2 秋葉原アネックス店 追加査定6件（単価合計 '+yen(anx2Sum)+'）'+(unmatched?'\n在庫と照合できなかった査定'+unmatched+'件も店舗ページには記録済みです。':''),true);
+  return true;
+ }catch(err){
+  setApplyStatus('晴れる屋2アネックス追加査定の反映に失敗しました。\n'+(err&&err.message?err.message:String(err))+'\n同じURLをもう一度開くと、不足分だけ再試行します。',false);
   return false;
  }
 }
