@@ -473,6 +473,7 @@ async function load(){resultCount&&(resultCount.textContent='読み込み中…'
  maybeApplySnkrdunkSale20261222();
  maybeApplyCardwingsSale20261222();
  maybeApplyAkibaFix20261222();
+ maybeApplyAkibaFix2_20261222();
 }
 function shopRange(it){
  const ps=storePrices.filter(p=>p.item_id===it.id&&p.buy_price!=null).map(p=>p.buy_price);
@@ -4008,6 +4009,104 @@ async function maybeApplyAkibaFix20261222(){
   }
  }catch(err){
   setApplyStatus('記録訂正に失敗しました。\n'+(err&&err.message?err.message:String(err))+'\n同じURLをもう一度開くと、不足分だけ再試行します。',false);
+ }
+}
+
+// ===== 2026-12-22夜 記録訂正apply 補完v2（akiba-fix-20261222-v1 で保留になった2件のみ） =====
+// v1の保留理由（コード照合で特定）:
+//  - ストームエメラルダ: snkrdunk-sale-20261222-v1 の登録名は「ストエメ」（エ＋メ）だが、v1は /ストエム/（エ＋ム）で検索したため0件。
+//  - マギ売却: akiba-20261222-v2 が sales.notes に書いたマーカーは [マギ売却20261222]（金額は明細×1.05）だが、
+//    v1は存在しないマーカー [akiba-20261222-v2#5-8] で検索したため0件。
+const AKFIX2_APPLY_PARAM='akiba-fix-20261222-v2';
+async function maybeApplyAkibaFix2_20261222(){
+ const p=new URLSearchParams(location.search);
+ if(p.get('apply')!==AKFIX2_APPLY_PARAM)return;
+ if(localStorage.getItem('pokeca_apply_'+AKFIX2_APPLY_PARAM))return;
+ applyStatusBox();
+ const R=[];const errs=[];
+ const say=t=>{if(t)R.push(t);setApplyStatus('記録訂正（補完）を反映中…\n'+R.join('\n')+(errs.length?'\n⚠ エラー:\n'+errs.join('\n'):''),errs.length===0);};
+ const sec=async(name,fn)=>{try{await fn();}catch(e){errs.push(name+': '+(e&&e.message?e.message:String(e)));say('');}};
+ const codeNum=c=>codeKeyOf(c||'');
+ const upd=async(table,row,patch)=>{const r=await sb.from(table).update(patch).eq('id',row.id).select();if(r.error)throw new Error(table+'更新失敗: '+r.error.message);if(r.data&&r.data[0])Object.assign(row,r.data[0]);};
+ const delItem=async(it)=>{const r=await sb.from('items').delete().eq('id',it.id);if(r.error)throw new Error('items削除失敗: '+r.error.message);const ix=items.findIndex(i=>i.id===it.id);if(ix>=0)items.splice(ix,1);};
+ const findTarget=(name,code)=>items.find(i=>normCardName(i.name)===normCardName(name)&&codeNum(i.code)===codeNum(code));
+ const orphanCheck=it=>it&&(+it.quantity||0)===0&&!sales.some(s=>s.item_id===it.id)&&!storePrices.some(pr=>pr.item_id===it.id);
+ const relinkSalePrice=async(x,pr,targetName,targetCode,patchItem)=>{
+  const cur=x.item_id?items.find(i=>i.id===x.item_id):null;
+  let target=findTarget(targetName,targetCode);
+  if(target&&(!cur||target.id!==cur.id)){
+   await upd('sales',x,{item_id:target.id});
+   if(pr)await upd('store_prices',pr,{item_id:target.id});
+   if((+target.quantity||0)>=1)await upd('items',target,{quantity:(+target.quantity||0)-1});
+   else say('注意: '+targetName+'（'+targetCode+'）の在庫が0のため、差し引きは保留（要確認）');
+   if(cur&&orphanCheck(cur)){await delItem(cur);say('仮登録の在庫「'+cur.name+'」を削除（付け替えのため）');}
+   return target;
+  }
+  if(cur&&patchItem)await upd('items',cur,patchItem(cur));
+  return cur||target;
+ };
+ try{
+  const salesTotal0=sales.reduce((s,x)=>s+(+x.amount||0),0);
+  const salesQty0=sales.reduce((s,x)=>s+(+x.quantity||0),0);
+  say('訂正前の確認: 売上合計 '+salesTotal0.toLocaleString()+'円 / 点数 '+salesQty0);
+
+  await sec('ストームエメラルダ',async()=>{
+   const cand=sales.filter(s=>s.sold_at==='2026-12-22'&&s.channel==='スニダントレカ秋葉原店'&&(+s.amount||0)===6800);
+   const x=cand.find(s=>/ストエメ|ストエム|ストームエメラルダ/.test(s.item_name||''))||cand.find(s=>String(s.notes||'').includes('[スニダン売却20261222]'));
+   if(!x){errs.push('ストームエメラルダ: 対象の売却レコードなし（スニダントレカ秋葉原店・2026-12-22・6,800円で検索）');say('ストームエメラルダ: 対象の売却レコードが見つからず保留');return;}
+   const pr=storePrices.find(pr=>pr.store_name==='スニダントレカ秋葉原店'&&/\[査定20261222-スニダン#9\]/.test(pr.source||''));
+   if(/ストームエメラルダ/.test(x.item_name||'')){say('ストームエメラルダ BOX: 訂正済みのためスキップ');return;}
+   const it=await relinkSalePrice(x,pr,'ストームエメラルダ','M6',c=>({name:'ストームエメラルダ',category:'BOX',set_name:'MEGA 拡張パック',code:c.code||'M6',image_url:c.image_url||AKFIX_IMG['ストームエメラルダ|'],notes:((c.notes||'')+'／2026-12-22本人訂正: シングルではなく未開封BOX').replace(/^／/,'')}));
+   if(it&&!it.image_url)await upd('items',it,{image_url:AKFIX_IMG['ストームエメラルダ|']});
+   await upd('sales',x,{item_name:'ストームエメラルダ BOX',notes:String(x.notes||'').replace(/型番[:：][^／]+/,'型番：M6（未開封BOX）')});
+   if(pr)await upd('store_prices',pr,{source:'スニダントレカ秋葉原店 査定 2026-12-22：ストームエメラルダ BOX（M6） [査定20261222-スニダン#9]'});
+   say('ストームエメラルダ BOX: 名称・種別（BOX）・画像を訂正（6,800円は不変）');
+  });
+
+  await sec('マギ売却',async()=>{
+   const rows=sales.filter(s=>s.channel==='マギ'&&s.sold_at==='2026-12-22'&&String(s.notes||'').includes('[マギ売却20261222]'));
+   if(rows.length!==4){errs.push('マギ売却: 対象が'+rows.length+'件（[マギ売却20261222] マーカーで検索。先に akiba-20261222-v2 の実行が必要）');say('マギ売却: 対象が'+rows.length+'件のため保留');return;}
+   const plan=[['リザードンex SR','SV3 125/108',1890,1800],['リザードンex SR','SV3 125/108',1890,1800],['シロナのガブリアスex SR','SV9a 080/063',1050,1000],['ロケット団のミュウツーex SR','SV10 114/098',1575,1500]];
+   const used=new Set();const pairs=[];
+   for(const pl of plan){
+    let x=rows.find(r=>!used.has(r)&&r.item_name===pl[0]&&(+r.amount||0)===pl[2]);
+    if(!x)x=rows.find(r=>!used.has(r)&&r.item_name===pl[0]&&(+r.amount||0)===pl[3]&&String(r.notes||'').includes('[明細修正20261222]'));
+    if(!x){errs.push('マギ売却: '+pl[0]+'（'+pl[1]+'）の対象行が特定できません');continue;}
+    used.add(x);pairs.push([x,pl]);
+   }
+   if(pairs.length!==4){say('マギ売却: 対応付けが'+pairs.length+'件のため保留');return;}
+   let changed=0;
+   for(const pair of pairs){
+    const x=pair[0],pl=pair[1];
+    if((+x.amount||0)===pl[3]&&String(x.notes||'').includes('[明細修正20261222]'))continue;
+    await upd('sales',x,{item_name:pl[0],unit_price:pl[3],amount:pl[3],notes:'マギ 売却（レシート明細どおり）／型番：'+pl[1]+'／状態：未使用NM／エポス5%UP分は別行に分離 [マギ売却20261222] [明細修正20261222]'});
+    changed++;
+   }
+   let up=sales.find(s=>s.channel==='マギ'&&s.sold_at==='2026-12-22'&&(String(s.notes||'').includes('#up]')||s.item_name==='エポスカード特典 5%UP分'));
+   if(!up){
+    const ins=await sb.from('sales').insert({item_id:null,item_name:'エポスカード特典 5%UP分',quantity:0,unit_price:305,amount:305,channel:'マギ',sold_at:'2026-12-22',notes:'マギ売却4点のエポス5%UP分（明細合計6,100円×5%）。点数には含めない [akiba-fix-20261222-v2#up]'}).select();
+    if(ins.error)throw new Error('エポスUP行の追加失敗: '+ins.error.message);
+    sales.unshift(ins.data[0]);up=ins.data[0];
+   }
+   const sum=rows.reduce((s,x)=>s+(+x.amount||0),0)+(+up.amount||0);
+   const qty=rows.reduce((s,x)=>s+(+x.quantity||0),0);
+   say('マギ売却: 明細どおりに修正（'+changed+'件）＋エポス5%UP 305円を別行に分離。合計 '+sum.toLocaleString()+'円・'+qty+'点（変更なし）');
+   if(sum!==6405||qty!==4)errs.push('マギ売却の検算不一致: '+sum+'円/'+qty+'点');
+  });
+
+  const salesTotal1=sales.reduce((s,x)=>s+(+x.amount||0),0);
+  const salesQty1=sales.reduce((s,x)=>s+(+x.quantity||0),0);
+  say('検算: 売上合計 '+salesTotal0.toLocaleString()+'円 → '+salesTotal1.toLocaleString()+'円 / 点数 '+salesQty0+' → '+salesQty1+'（一致が必須）');
+  if(salesTotal1!==salesTotal0||salesQty1!==salesQty0)errs.push('総額検算が一致しません');
+  await log('記録訂正apply補完 2026-12-22',R.join(' ／ ').slice(0,1800));
+  if(errs.length===0){
+   localStorage.setItem('pokeca_apply_'+AKFIX2_APPLY_PARAM,'done');
+   setApplyStatus('記録訂正（補完）が完了しました。\n'+R.join('\n'),true);
+  }else{
+   setApplyStatus('記録訂正（補完）でエラーがありました。同じURLをもう一度開くと不足分だけ再試行します。\n'+R.join('\n')+'\n⚠ '+errs.join('\n'),false);
+  }
+ }catch(err){
+  setApplyStatus('記録訂正（補完）に失敗しました。\n'+(err&&err.message?err.message:String(err))+'\n同じURLをもう一度開くと、不足分だけ再試行します。',false);
  }
 }
 init();
