@@ -485,6 +485,7 @@ async function load(){resultCount&&(resultCount.textContent='読み込み中…'
  maybeApplyAnnexSale20261222();
  maybeApplyCardwingsPurchase20261222();
  maybeApplyImagesFill20261222();
+ maybeApplyIdentifyFix20261222();
 }
 function shopRange(it){
  const ps=storePrices.filter(p=>p.item_id===it.id&&p.buy_price!=null).map(p=>p.buy_price);
@@ -5665,6 +5666,144 @@ async function runImagesFill20261222(){
  }catch(err){
   setApplyStatus('画像補完に失敗しました。\n'+(err&&err.message?err.message:String(err))+'\n同じURLをもう一度開くと、不足分だけ再試行します。',false);
   return false;
+ }
+}
+
+// ===== 2026-12-22夜 同定修正apply（identify-fix-20261222-v1） =====
+// 本人確認（2026-12-22 23:44〜23:45）に基づく同定情報の確定。売上・出費の金額には一切触れない（検算で一致を必須化）。
+//  1) おたちゅう査定#3「ロトム図鑑 1,000円」＝ロトム図鑑 UR（SM1S 072/060、コレクション サン）。
+//     型番はカードラッシュ・トレトク・遊々亭・アルテマで一致を確認済み。在庫の「ロトム図鑑（SM1S 072/060）」が
+//     このUR本人分なので、レアリティURを明記し、おたちゅう査定1,000円を紐付ける。
+//  2) おたちゅう査定#6「マグカルゴ 100円」＝マグカルゴGX SR（SM7a 062/060）。おたちゅう査定100円を紐付ける。
+//     （同カードは晴れる屋2アネックスで200円売却済み。マグカルゴGX HR（SM7a 068/060）とは別物なので混同しない）
+//  3) ニンフィアV SR[SA]（S6a 083/069）: スニダン売却7,000円・査定の型番表記を確定し、在庫が無ければ数量0（売却済み）で追加する。
+//  4) ゲッコウガex SAR（SV5a 090/066）: 在庫0の「差し引き保留」を解消し「売却済み・現物なし（本人確認 2026-12-22）」と明記する。
+// 対象3カードとも、在庫レコードが無い場合は実際の所有状況に合わせた数量で新規追加する（売却済み＝0）。
+// 冪等：各レコードの状態とマーカー [同定修正20261222] で判定し、完了分はスキップする。フラグは成功時にだけ立てる。
+const IDF_APPLY_PARAM='identify-fix-20261222-v1';
+const IDF_MARKER='[同定修正20261222]';
+async function maybeApplyIdentifyFix20261222(){
+ const p=new URLSearchParams(location.search);
+ if(p.get('apply')!==IDF_APPLY_PARAM)return;
+ if(localStorage.getItem('pokeca_apply_'+IDF_APPLY_PARAM))return;
+ applyStatusBox();
+ const R=[];const errs=[];
+ const say=t=>{if(t)R.push(t);setApplyStatus('同定修正を反映中…\n'+R.join('\n')+(errs.length?'\n⚠ エラー:\n'+errs.join('\n'):''),errs.length===0);};
+ const sec=async(name,fn)=>{try{await fn();}catch(e){errs.push(name+': '+(e&&e.message?e.message:String(e)));say('');}};
+ const codeNum=c=>codeKeyOf(c||'');
+ const upd=async(table,row,patch)=>{const r=await sb.from(table).update({...patch,updated_by:user.email}).eq('id',row.id).select();if(r.error)throw new Error(table+'更新失敗: '+r.error.message);if(r.data&&r.data[0])Object.assign(row,r.data[0]);};
+ const appendNote=(notes,text)=>{const n=String(notes||'');if(n.includes(text))return n;return (n?n+'／':'')+text;};
+ const findItem=(name,code)=>items.find(i=>normCardName(i.name)===normCardName(name)&&codeNum(i.code)===codeNum(code));
+ const insItem=async(row)=>{const ins=await sb.from('items').insert({...row,updated_by:user.email}).select();if(ins.error)throw new Error('在庫の作成失敗: '+ins.error.message);const it=ins.data[0];items.push(it);return it;};
+ try{
+  const salesTotal0=sales.reduce((s,x)=>s+(+x.amount||0),0);
+  const expTotal0=sales.filter(isExpense).reduce((s,x)=>s+(+x.amount||0),0);
+  const salesCount0=sales.length;
+  say('修正前の確認: sales 合計 '+salesTotal0.toLocaleString()+'円 / 出費 '+expTotal0.toLocaleString()+'円 / '+salesCount0+'件（金額は変更しません）');
+
+  await sec('ロトム図鑑UR',async()=>{
+   const pr=storePrices.find(p=>p.store_name==='おたちゅう秋葉原2号店'&&/\[査定20261222-おたちゅう#3\]/.test(p.source||''));
+   if(!pr){errs.push('ロトム図鑑: おたちゅう査定#3が見つかりません（先に akiba-20261222-v2 の実行が必要です）');say('ロトム図鑑 UR: おたちゅう査定#3が見つからず保留');return;}
+   if((+pr.buy_price||0)!==1000)errs.push('ロトム図鑑: おたちゅう査定#3の金額が想定と違います: '+pr.buy_price);
+   const anxSale=sales.find(s=>/ロトム図鑑/.test(s.item_name||'')&&(+s.amount||0)===4500);
+   const cands=items.filter(i=>normCardName(i.name)===normCardName('ロトム図鑑')&&codeNum(i.code)==='072/060');
+   let it=(anxSale&&cands.find(i=>i.id===anxSale.item_id))||cands[0]||null;
+   if(!it){
+    const byName=items.filter(i=>normCardName(i.name)===normCardName('ロトム図鑑'));
+    if(byName.length===1)it=byName[0];
+   }
+   if(!it){
+    it=await insItem({name:'ロトム図鑑',code:'SM1S 072/060',quantity:0,category:'シングル',notes:'ロトム図鑑 UR（SM1S 072/060）。おたちゅう秋葉原2号店 査定1,000円（2026-12-22）／晴れる屋2秋葉原アネックス店で売却済み 4,500円（2026-12-22）のため現物なし。在庫が無かったため同定修正で追加 '+IDF_MARKER});
+    say('ロトム図鑑 UR: 在庫が無かったため数量0（売却済み）で追加');
+   }
+   let changed=false;
+   if(codeNum(it.code)!=='072/060'){await upd('items',it,{code:'SM1S 072/060'});changed=true;}
+   if(!/ロトム図鑑 UR/.test(it.notes||'')){await upd('items',it,{notes:appendNote(it.notes,'ロトム図鑑 UR（SM1S 072/060）であることを本人確認（2026-12-22） '+IDF_MARKER)});changed=true;}
+   const srcWanted='2026-12-22店頭査定：ロトム図鑑 UR（SM1S 072/060） [査定20261222-おたちゅう#3]';
+   if(pr.item_id!==it.id||pr.source!==srcWanted){await upd('store_prices',pr,{item_id:it.id,source:srcWanted});changed=true;}
+   say(changed?'ロトム図鑑 UR（SM1S 072/060）: レアリティURを明記し、おたちゅう査定1,000円を紐付け':'ロトム図鑑 UR: 紐付け済みのためスキップ');
+  });
+
+  await sec('マグカルゴGX',async()=>{
+   const pr=storePrices.find(p=>p.store_name==='おたちゅう秋葉原2号店'&&/\[査定20261222-おたちゅう#6\]/.test(p.source||''));
+   if(!pr){errs.push('マグカルゴ: おたちゅう査定#6が見つかりません（先に akiba-20261222-v2 の実行が必要です）');say('マグカルゴGX SR: おたちゅう査定#6が見つからず保留');return;}
+   if((+pr.buy_price||0)!==100)errs.push('マグカルゴ: おたちゅう査定#6の金額が想定と違います: '+pr.buy_price);
+   const anxSale=sales.find(s=>/マグカルゴ/.test(s.item_name||'')&&(+s.amount||0)===200);
+   const cands=items.filter(i=>normCardName(i.name)===normCardName('マグカルゴGX')&&codeNum(i.code)==='062/060');
+   let it=(anxSale&&cands.find(i=>i.id===anxSale.item_id))||cands[0]||null;
+   if(!it){
+    it=await insItem({name:'マグカルゴGX',code:'SM7a 062/060',quantity:0,category:'シングル',notes:'マグカルゴGX SR（SM7a 062/060）。おたちゅう秋葉原2号店 査定100円（2026-12-22）／晴れる屋2秋葉原アネックス店で売却済み 200円（2026-12-22）のため現物なし。在庫が無かったため同定修正で追加 '+IDF_MARKER});
+    say('マグカルゴGX SR: 在庫が無かったため数量0（売却済み）で追加');
+   }
+   let changed=false;
+   if(!/マグカルゴGX SR/.test(it.notes||'')){await upd('items',it,{notes:appendNote(it.notes,'マグカルゴGX SR（SM7a 062/060）であることを本人確認（2026-12-22）。おたちゅう査定100円はこのカード '+IDF_MARKER)});changed=true;}
+   const srcWanted='2026-12-22店頭査定：マグカルゴGX SR（SM7a 062/060） [査定20261222-おたちゅう#6]';
+   if(pr.item_id!==it.id||pr.source!==srcWanted){await upd('store_prices',pr,{item_id:it.id,source:srcWanted});changed=true;}
+   say(changed?'マグカルゴGX SR（SM7a 062/060）: おたちゅう査定100円を紐付け（アネックス売却200円と同一カード）':'マグカルゴGX SR: 紐付け済みのためスキップ');
+  });
+
+  await sec('ニンフィアV',async()=>{
+   const x=sales.find(s=>s.sold_at==='2026-12-22'&&s.channel==='スニダントレカ秋葉原店'&&/ニンフィアV/.test(s.item_name||'')&&(+s.amount||0)===7000);
+   if(!x){errs.push('ニンフィアV: 対象の売却レコードなし（先に snkrdunk-sale-20261222-v1 の実行が必要です）');say('ニンフィアV: 対象の売却レコードが見つからず保留');return;}
+   const pr=storePrices.find(p=>p.store_name==='スニダントレカ秋葉原店'&&/\[査定20261222-スニダン#8\]/.test(p.source||''));
+   let changed=false;
+   if(x.item_name!=='ニンフィアV SR[SA]'||!/083\/069/.test(x.notes||'')){
+    let nn=String(x.notes||'');
+    if(/型番：/.test(nn))nn=nn.replace(/型番：[^／]+/,'型番：S6a 083/069');else nn=(nn?nn+'／':'')+'型番：S6a 083/069';
+    await upd('sales',x,{item_name:'ニンフィアV SR[SA]',notes:nn});changed=true;
+   }
+   if(pr&&!/083\/069/.test(pr.source||'')){await upd('store_prices',pr,{source:'スニダントレカ秋葉原店 査定 2026-12-22：ニンフィアV SR[SA]（S6a 083/069） [査定20261222-スニダン#8]'});changed=true;}
+   let it=findItem('ニンフィアV','S6a 083/069');
+   if(!it&&x.item_id){
+    const cur=items.find(i=>i.id===x.item_id);
+    if(cur&&(!codeNum(cur.code)||codeNum(cur.code)==='083/069')){
+     it=cur;
+     if(codeNum(it.code)!=='083/069'){await upd('items',it,{code:'S6a 083/069'});changed=true;}
+    }
+   }
+   if(!it){
+    it=await insItem({name:'ニンフィアV',code:'S6a 083/069',quantity:0,category:'シングル',notes:'ニンフィアV SR［SA］（イーブイヒーローズ）S6a 083/069。スニダントレカ秋葉原店で売却済み 7,000円（2026-12-22）のため現物なし。在庫が無かったため同定修正で追加 '+IDF_MARKER});
+    say('ニンフィアV SR[SA]: 在庫が無かったため数量0（売却済み）で追加');
+    changed=true;
+   }
+   if(x.item_id!==it.id){await upd('sales',x,{item_id:it.id});changed=true;}
+   if(pr&&pr.item_id!==it.id){await upd('store_prices',pr,{item_id:it.id});changed=true;}
+   if(!/ニンフィアV SR/.test(it.notes||'')){await upd('items',it,{notes:appendNote(it.notes,'ニンフィアV SR［SA］（イーブイヒーローズ）S6a 083/069。2026-12-22本人確認済み '+IDF_MARKER)});changed=true;}
+   say(changed?'ニンフィアV SR[SA]（S6a 083/069）: 型番表記と在庫を確定（7,000円は不変）':'ニンフィアV SR[SA]: 確定済みのためスキップ');
+  });
+
+  await sec('ゲッコウガex',async()=>{
+   const xs=sales.filter(s=>s.sold_at==='2026-12-22'&&s.channel==='スニダントレカ秋葉原店'&&/ゲッコウガ/.test(s.item_name||'')&&(+s.amount||0)===15000);
+   const x=xs.find(s=>/090\/066/.test(s.notes||''))||xs[0]||null;
+   let it=findItem('ゲッコウガex','SV5a 090/066');
+   if(!it){
+    it=await insItem({name:'ゲッコウガex',code:'SV5a 090/066',quantity:0,category:'シングル',image_url:'https://assets.tcgdex.net/ja/SV/SV5a/090/low.webp',notes:'ゲッコウガex SAR（SV5a 090/066）。スニダントレカ秋葉原店で売却済み 15,000円（2026-12-22）・現物なし（本人確認 2026-12-22） '+IDF_MARKER});
+    say('ゲッコウガex SAR: 在庫が無かったため数量0（売却済み・現物なし）で追加');
+   }
+   let changed=false;
+   if(x&&x.item_id!==it.id){await upd('sales',x,{item_id:it.id});changed=true;}
+   if(!/現物なし/.test(it.notes||'')){
+    const cleaned=String(it.notes||'').replace(/（元在庫が無いため差し引きは保留・要確認）/,'').replace(/差し引きは保留・要確認/,'');
+    await upd('items',it,{quantity:0,notes:appendNote(cleaned,'売却済み・現物なし（本人確認 2026-12-22）。在庫0で確定し、差し引き保留は解消 '+IDF_MARKER)});changed=true;
+   }
+   say(changed?'ゲッコウガex SAR（SV5a 090/066）: 「売却済み・現物なし（本人確認 2026-12-22）」として確定。在庫0（15,000円は不変）':'ゲッコウガex SAR: 確定済みのためスキップ');
+  });
+
+  const salesTotal1=sales.reduce((s,x)=>s+(+x.amount||0),0);
+  const expTotal1=sales.filter(isExpense).reduce((s,x)=>s+(+x.amount||0),0);
+  say('検算: sales 合計 '+salesTotal0.toLocaleString()+'円 → '+salesTotal1.toLocaleString()+'円 / 出費 '+expTotal0.toLocaleString()+'円 → '+expTotal1.toLocaleString()+'円 / 件数 '+salesCount0+' → '+sales.length+'（一致が必須）');
+  if(salesTotal1!==salesTotal0||expTotal1!==expTotal0||sales.length!==salesCount0)errs.push('金額検算が一致しません');
+  await log('同定修正apply 2026-12-22',R.join(' ／ ').slice(0,1800));
+  if(errs.length===0){
+   localStorage.setItem('pokeca_apply_'+IDF_APPLY_PARAM,'done');
+   history.replaceState(null,'',location.pathname+location.hash);
+   await load();
+   setApplyStatus('同定修正が完了しました。\n'+R.join('\n'),true);
+  }else{
+   setApplyStatus('同定修正でエラーがありました。同じURLをもう一度開くと不足分だけ再試行します。\n'+R.join('\n')+'\n⚠ '+errs.join('\n'),false);
+  }
+ }catch(err){
+  setApplyStatus('同定修正に失敗しました。\n'+(err&&err.message?err.message:String(err))+'\n同じURLをもう一度開くと、不足分だけ再試行します。',false);
  }
 }
 
