@@ -484,6 +484,7 @@ async function load(){resultCount&&(resultCount.textContent='読み込み中…'
  maybeApplyAnnexPurchasePoints20261222();
  maybeApplyAnnexSale20261222();
  maybeApplyCardwingsPurchase20261222();
+ maybeApplyImagesFill20261222();
 }
 function shopRange(it){
  const ps=storePrices.filter(p=>p.item_id===it.id&&p.buy_price!=null).map(p=>p.buy_price);
@@ -5275,6 +5276,397 @@ return false;
 }
 }
 
+
+
+// 2026-12-22 画像補完apply（images-fill-20261222-v1）。
+// ログイン済みで ?apply=images-fill-20261222-v1 を開くと実行する。
+// 在庫のうち画像（image_url）が無いカードに、TCGdexのカード画像（公式スキャン）で
+// 「名前＋型番（番号/収録数）が一致し、画像URLが実際に取得できること」を1件ずつ検証したURLだけを設定する。
+// 売上・査定・在庫数には一切触れない。画像が既にある行は変更しないため、再実行しても安全（冪等）。
+// フラグ 'pc-images-fill-20261222' は成功時にだけ立てる。
+// マップのキーは [正規化名, 番号(整数), 収録数(整数), 画像URL]。照合はサイト既存の normCardName と、
+// 型番から抽出した数値（ゼロ埋め有無に依存しない）で行う。
+const IF_APPLY_PARAM='images-fill-20261222-v1';
+const IF_MARKER='[画像補完20261222]';
+const IF_DONE_FLAG='pc-images-fill-20261222';
+const IF_MAP=[
+["azの安らぎ", 108, 83, "https://assets.tcgdex.net/ja/M/M4/108/low.webp"],
+["mcの盛り上げ", 82, 63, "https://assets.tcgdex.net/ja/SV/SV9a/082/low.webp"],
+["nのゾロアーク", 117, 100, "https://assets.tcgdex.net/ja/SV/SV9/117/low.webp"],
+["nのゾロアーク", 127, 100, "https://assets.tcgdex.net/ja/SV/SV9/127/low.webp"],
+["nのゾロアーク", 131, 100, "https://assets.tcgdex.net/ja/SV/SV9/131/low.webp"],
+["nのレシラム", 109, 100, "https://assets.tcgdex.net/ja/SV/SV9/109/low.webp"],
+["なかよしポフィン", 81, 63, "https://assets.tcgdex.net/ja/M/M1S/081/low.webp"],
+["なかよしポフィン", 133, 101, "https://assets.tcgdex.net/ja/SV/SV6/133/low.webp"],
+["ふしぎなアメ", 82, 63, "https://assets.tcgdex.net/ja/M/M1S/082/low.webp"],
+["ふりそで", 82, 68, "https://assets.tcgdex.net/ja/S/S11a/082/low.webp"],
+["アイアント", 119, 106, "https://assets.tcgdex.net/ja/SV/SV8/119/low.webp"],
+["アイアント", 130, 106, "https://assets.tcgdex.net/ja/SV/SV8/130/low.webp"],
+["アイリスの闘志", 121, 100, "https://assets.tcgdex.net/ja/SV/SV9/121/low.webp"],
+["アカマツ", 227, 187, "https://assets.tcgdex.net/ja/SV/SV8a/227/low.webp"],
+["アクロマの実験", 235, 172, "https://assets.tcgdex.net/ja/S/S12a/235/low.webp"],
+["アセロラのいたずら", 84, 63, "https://assets.tcgdex.net/ja/M/M1S/084/low.webp"],
+["アセロラの予感", 255, 184, "https://assets.tcgdex.net/ja/S/S8b/255/low.webp"],
+["アヤシシ", 76, 67, "https://assets.tcgdex.net/ja/S/S10D/076/low.webp"],
+["アルセウス", 111, 100, "https://assets.tcgdex.net/ja/S/S9/111/low.webp"],
+["アンズの秘技", 228, 187, "https://assets.tcgdex.net/ja/SV/SV8a/228/low.webp"],
+["アンフェアスタンプ", 53, 66, "https://assets.tcgdex.net/ja/SV/SV5a/053/low.webp"],
+["アーマーガア", 248, 184, "https://assets.tcgdex.net/ja/S/S8b/248/low.webp"],
+["イイネイヌ", 87, 64, "https://assets.tcgdex.net/ja/SV/SV6a/087/low.webp"],
+["イルカマン", 116, 101, "https://assets.tcgdex.net/ja/SV/SV6/116/low.webp"],
+["イルカマン", 207, 187, "https://assets.tcgdex.net/ja/SV/SV8a/207/low.webp"],
+["インテレオン", 69, 63, "https://assets.tcgdex.net/ja/M/M1S/069/low.webp"],
+["イーブイ", 223, 187, "https://assets.tcgdex.net/ja/SV/SV8a/223/low.webp"],
+["イーブイ", 224, 187, "https://assets.tcgdex.net/ja/SV/SV8a/224/low.webp"],
+["ウインディ", 92, 78, "https://assets.tcgdex.net/ja/SV/SV1V/092/low.webp"],
+["ウガツホムラ", 93, 71, "https://assets.tcgdex.net/ja/SV/SV5K/093/low.webp"],
+["ウツギ博士のレクチャー", 102, 95, "https://assets.tcgdex.net/ja/SM/SM8/102/low.webp"],
+["ウネルミナモ", 86, 71, "https://assets.tcgdex.net/ja/SV/SV5K/086/low.webp"],
+["ウミトリオ", 87, 71, "https://assets.tcgdex.net/ja/SV/SV5K/087/low.webp"],
+["エリカの招待", 206, 165, "https://assets.tcgdex.net/ja/SV/SV2a/206/low.webp"],
+["エルフーンvstar", 119, 100, "https://assets.tcgdex.net/ja/S/S9/119/low.webp"],
+["エレキブル", 79, 63, "https://assets.tcgdex.net/ja/SV/SV9a/079/low.webp"],
+["エレキブル", 180, 172, "https://assets.tcgdex.net/ja/S/S12a/180/low.webp"],
+["エンテイ", 213, 172, "https://assets.tcgdex.net/ja/S/S12a/213/low.webp"],
+["エースバーン", 116, 102, "https://assets.tcgdex.net/ja/SV/SV7/116/low.webp"],
+["エーテル財団職員", 151, 150, "https://assets.tcgdex.net/ja/SM/SM8b/151/low.webp"],
+["エーフィ", 211, 187, "https://assets.tcgdex.net/ja/SV/SV8a/211/low.webp"],
+["エーフィ&デオキシス", 176, 173, "https://assets.tcgdex.net/ja/SM/SM12a/176/low.webp"],
+["オリーヴァ", 111, 98, "https://assets.tcgdex.net/ja/SV/SV10/111/low.webp"],
+["オーガポンいしずえのめん", 128, 101, "https://assets.tcgdex.net/ja/SV/SV6/128/low.webp"],
+["オーガポンいしずえのめん", 216, 187, "https://assets.tcgdex.net/ja/SV/SV8a/216/low.webp"],
+["オーガポンいどのめん", 127, 101, "https://assets.tcgdex.net/ja/SV/SV6/127/low.webp"],
+["オーガポンいどのめん", 208, 187, "https://assets.tcgdex.net/ja/SV/SV8a/208/low.webp"],
+["オーガポンかまどのめん", 126, 101, "https://assets.tcgdex.net/ja/SV/SV6/126/low.webp"],
+["オーガポンかまどのめん", 204, 187, "https://assets.tcgdex.net/ja/SV/SV8a/204/low.webp"],
+["オーガポンみどりのめん", 125, 101, "https://assets.tcgdex.net/ja/SV/SV6/125/low.webp"],
+["オーガポンみどりのめん", 131, 101, "https://assets.tcgdex.net/ja/SV/SV6/131/low.webp"],
+["オーガポンみどりのめん", 201, 187, "https://assets.tcgdex.net/ja/SV/SV8a/201/low.webp"],
+["カイリキー", 72, 67, "https://assets.tcgdex.net/ja/S/S10D/072/low.webp"],
+["カイロス", 67, 66, "https://assets.tcgdex.net/ja/SV/SV5a/067/low.webp"],
+["カエデ", 97, 78, "https://assets.tcgdex.net/ja/SV/SV1V/097/low.webp"],
+["カキツバタ", 90, 64, "https://assets.tcgdex.net/ja/SV/SV7a/090/low.webp"],
+["カシオペア", 91, 64, "https://assets.tcgdex.net/ja/SV/SV6a/091/low.webp"],
+["カスミのコダック", 71, 63, "https://assets.tcgdex.net/ja/SV/SV9a/071/low.webp"],
+["カスミのラプラス", 72, 63, "https://assets.tcgdex.net/ja/SV/SV9a/072/low.webp"],
+["カビゴン", 181, 165, "https://assets.tcgdex.net/ja/SV/SV2a/181/low.webp"],
+["カプ・コケコ", 86, 62, "https://assets.tcgdex.net/ja/SV/SV3a/086/low.webp"],
+["カミツオロチ", 127, 102, "https://assets.tcgdex.net/ja/SV/SV7/127/low.webp"],
+["カメックス&ポッチャマ", 70, 64, "https://assets.tcgdex.net/ja/SM/SM11a/070/low.webp"],
+["ガオガエン", 85, 71, "https://assets.tcgdex.net/ja/SV/SV5M/085/low.webp"],
+["ガチグマアカツキ", 91, 66, "https://assets.tcgdex.net/ja/SV/SV5a/091/low.webp"],
+["ガチグマアカツキ", 225, 187, "https://assets.tcgdex.net/ja/SV/SV8a/225/low.webp"],
+["ガブリアス", 76, 62, "https://assets.tcgdex.net/ja/SV/SV3a/076/low.webp"],
+["キバナ", 237, 172, "https://assets.tcgdex.net/ja/S/S12a/237/low.webp"],
+["キュウコン", 188, 165, "https://assets.tcgdex.net/ja/SV/SV2a/188/low.webp"],
+["ギャラドス", 91, 78, "https://assets.tcgdex.net/ja/SV/SV1S/091/low.webp"],
+["クチートvstar", 88, 68, "https://assets.tcgdex.net/ja/S/S11a/088/low.webp"],
+["クワッス", 81, 73, "https://assets.tcgdex.net/ja/SV/SV1a/081/low.webp"],
+["グラードン", 69, 62, "https://assets.tcgdex.net/ja/SV/SV3a/069/low.webp"],
+["グリーンの戦略", 106, 94, "https://assets.tcgdex.net/ja/SM/SM11/106/low.webp"],
+["グルーシャ", 95, 71, "https://assets.tcgdex.net/ja/SV/SV2P/095/low.webp"],
+["グレイシア", 206, 187, "https://assets.tcgdex.net/ja/SV/SV8a/206/low.webp"],
+["ケッキング", 126, 106, "https://assets.tcgdex.net/ja/SV/SV8/126/low.webp"],
+["ゲッコウガ", 90, 66, "https://assets.tcgdex.net/ja/SV/SV5a/090/low.webp"],
+["ゲッコウガ", 216, 150, "https://assets.tcgdex.net/ja/SM/SM8b/216/low.webp"],
+["ゲンガー", 88, 71, "https://assets.tcgdex.net/ja/SV/SV5K/088/low.webp"],
+["ゲンガー&ミミッキュ", 102, 95, "https://assets.tcgdex.net/ja/SM/SM9/102/low.webp"],
+["コイキング", 80, 73, "https://assets.tcgdex.net/ja/SV/SV1a/080/low.webp"],
+["コイキング&ホエルオー", 99, 95, "https://assets.tcgdex.net/ja/SM/SM9/099/low.webp"],
+["コオリッポ", 121, 108, "https://assets.tcgdex.net/ja/SV/SV3/121/low.webp"],
+["コライドン", 103, 78, "https://assets.tcgdex.net/ja/SV/SV1S/103/low.webp"],
+["コレクレー", 68, 62, "https://assets.tcgdex.net/ja/SV/SV3a/068/low.webp"],
+["コロトック", 213, 184, "https://assets.tcgdex.net/ja/S/S8b/213/low.webp"],
+["ゴウカザル", 70, 66, "https://assets.tcgdex.net/ja/SV/SV5a/070/low.webp"],
+["ゴーリキー", 177, 165, "https://assets.tcgdex.net/ja/SV/SV2a/177/low.webp"],
+["サカキの追放", 105, 95, "https://assets.tcgdex.net/ja/SM/SM10/105/low.webp"],
+["サザレ", 87, 66, "https://assets.tcgdex.net/ja/SV/SV5a/087/low.webp"],
+["サザレ", 92, 66, "https://assets.tcgdex.net/ja/SV/SV5a/092/low.webp"],
+["サザンドラ", 124, 106, "https://assets.tcgdex.net/ja/SV/SV8/124/low.webp"],
+["サマヨール", 69, 64, "https://assets.tcgdex.net/ja/SV/SV6a/069/low.webp"],
+["サワロ", 95, 71, "https://assets.tcgdex.net/ja/SV/SV2D/095/low.webp"],
+["サンダース", 209, 187, "https://assets.tcgdex.net/ja/SV/SV8a/209/low.webp"],
+["サーフゴー", 87, 62, "https://assets.tcgdex.net/ja/SV/SV3a/087/low.webp"],
+["サーフゴー", 220, 187, "https://assets.tcgdex.net/ja/SV/SV8a/220/low.webp"],
+["ザクロ", 238, 172, "https://assets.tcgdex.net/ja/S/S12a/238/low.webp"],
+["ザマゼンタ", 232, 172, "https://assets.tcgdex.net/ja/S/S12a/232/low.webp"],
+["シェイミ", 66, 63, "https://assets.tcgdex.net/ja/SV/SV9a/066/low.webp"],
+["シトロンの機転", 134, 106, "https://assets.tcgdex.net/ja/SV/SV8/134/low.webp"],
+["シャリタツ", 125, 106, "https://assets.tcgdex.net/ja/SV/SV8/125/low.webp"],
+["シャワーズ", 205, 187, "https://assets.tcgdex.net/ja/SV/SV8a/205/low.webp"],
+["シルヴァディ", 242, 150, "https://assets.tcgdex.net/ja/SM/SM8b/242/low.webp"],
+["シロデスナ", 123, 106, "https://assets.tcgdex.net/ja/SV/SV8/123/low.webp"],
+["シロナ&カトレア", 106, 95, "https://assets.tcgdex.net/ja/SM/SM12/106/low.webp"],
+["シロナのガブリアス", 80, 63, "https://assets.tcgdex.net/ja/SV/SV9a/080/low.webp"],
+["シロナのガブリアス", 87, 63, "https://assets.tcgdex.net/ja/SV/SV9a/087/low.webp"],
+["シロナのロズレイド", 65, 63, "https://assets.tcgdex.net/ja/SV/SV9a/065/low.webp"],
+["シロナの覇気", 239, 172, "https://assets.tcgdex.net/ja/S/S12a/239/low.webp"],
+["ジニア", 104, 78, "https://assets.tcgdex.net/ja/SV/SV1S/104/low.webp"],
+["ジバコイル", 93, 78, "https://assets.tcgdex.net/ja/SV/SV1V/093/low.webp"],
+["ジャローダvstar", 86, 68, "https://assets.tcgdex.net/ja/S/S11a/086/low.webp"],
+["ジャローダvstar", 92, 68, "https://assets.tcgdex.net/ja/S/S11a/092/low.webp"],
+["ジュペッタ", 95, 78, "https://assets.tcgdex.net/ja/SV/SV1V/095/low.webp"],
+["ジラーチ", 71, 67, "https://assets.tcgdex.net/ja/S/S10D/071/low.webp"],
+["スイクン", 68, 67, "https://assets.tcgdex.net/ja/S/S7D/068/low.webp"],
+["スグリ", 230, 187, "https://assets.tcgdex.net/ja/SV/SV8a/230/low.webp"],
+["スコヴィラン", 120, 106, "https://assets.tcgdex.net/ja/SV/SV8/120/low.webp"],
+["スズナ", 121, 98, "https://assets.tcgdex.net/ja/S/S12/121/low.webp"],
+["スナノケガワ", 215, 187, "https://assets.tcgdex.net/ja/SV/SV8a/215/low.webp"],
+["セキ", 240, 172, "https://assets.tcgdex.net/ja/S/S12a/240/low.webp"],
+["セレビィ&フシギバナ", 96, 95, "https://assets.tcgdex.net/ja/SM/SM9/096/low.webp"],
+["ゼニガメ", 170, 165, "https://assets.tcgdex.net/ja/SV/SV2a/170/low.webp"],
+["ゼラオラ", 109, 102, "https://assets.tcgdex.net/ja/SV/SV7/109/low.webp"],
+["ソウブレイズ", 203, 187, "https://assets.tcgdex.net/ja/SV/SV8a/203/low.webp"],
+["タケシのスカウト", 123, 100, "https://assets.tcgdex.net/ja/SV/SV9/123/low.webp"],
+["タロ", 131, 102, "https://assets.tcgdex.net/ja/SV/SV7/131/low.webp"],
+["タロ", 231, 187, "https://assets.tcgdex.net/ja/SV/SV8a/231/low.webp"],
+["チャーレム", 120, 102, "https://assets.tcgdex.net/ja/SV/SV7/120/low.webp"],
+["ツツジ", 81, 67, "https://assets.tcgdex.net/ja/S/S9a/081/low.webp"],
+["ツツジ", 242, 172, "https://assets.tcgdex.net/ja/S/S12a/242/low.webp"],
+["テツノイサハ", 93, 71, "https://assets.tcgdex.net/ja/SV/SV5M/093/low.webp"],
+["テツノイバラ", 81, 66, "https://assets.tcgdex.net/ja/SV/SV5a/081/low.webp"],
+["テツノカイナ", 79, 66, "https://assets.tcgdex.net/ja/SV/SV4M/079/low.webp"],
+["テツノカイナ", 210, 187, "https://assets.tcgdex.net/ja/SV/SV8a/210/low.webp"],
+["テツノカシラ", 214, 187, "https://assets.tcgdex.net/ja/SV/SV8a/214/low.webp"],
+["テツノブジン", 213, 187, "https://assets.tcgdex.net/ja/SV/SV8a/213/low.webp"],
+["ディンルー", 94, 71, "https://assets.tcgdex.net/ja/SV/SV2D/094/low.webp"],
+["デオキシス", 185, 172, "https://assets.tcgdex.net/ja/S/S12a/185/low.webp"],
+["デオキシスvmax", 222, 172, "https://assets.tcgdex.net/ja/S/S12a/222/low.webp"],
+["デオキシスvstar", 223, 172, "https://assets.tcgdex.net/ja/S/S12a/223/low.webp"],
+["デカヌチャン", 87, 71, "https://assets.tcgdex.net/ja/SV/SV2D/087/low.webp"],
+["デカヌチャン", 93, 71, "https://assets.tcgdex.net/ja/SV/SV2D/093/low.webp"],
+["デデンネ", 89, 73, "https://assets.tcgdex.net/ja/SV/SV1a/089/low.webp"],
+["デデンネ", 175, 173, "https://assets.tcgdex.net/ja/SM/SM12a/175/low.webp"],
+["デンチュラ", 128, 102, "https://assets.tcgdex.net/ja/SV/SV7/128/low.webp"],
+["トゲピー&ピィ&ププリン", 94, 173, "https://assets.tcgdex.net/ja/SM/SM12a/094/low.webp"],
+["トゲピー&ピィ&ププリン", 186, 173, "https://assets.tcgdex.net/ja/SM/SM12a/186/low.webp"],
+["トドロクツキ", 218, 187, "https://assets.tcgdex.net/ja/SV/SV8a/218/low.webp"],
+["ドダイトス", 84, 71, "https://assets.tcgdex.net/ja/SV/SV5K/084/low.webp"],
+["ドラセナ", 85, 64, "https://assets.tcgdex.net/ja/SV/SV7a/085/low.webp"],
+["ドラパルト", 120, 101, "https://assets.tcgdex.net/ja/SV/SV6/120/low.webp"],
+["ドラピオン", 107, 100, "https://assets.tcgdex.net/ja/S/S11/107/low.webp"],
+["ドラピオン", 227, 172, "https://assets.tcgdex.net/ja/S/S12a/227/low.webp"],
+["ナタネの活気", 243, 172, "https://assets.tcgdex.net/ja/S/S12a/243/low.webp"],
+["ナナミの手助け", 198, 165, "https://assets.tcgdex.net/ja/SV/SV2a/198/low.webp"],
+["ナンジャモ", 91, 71, "https://assets.tcgdex.net/ja/SV/SV2D/091/low.webp"],
+["ナンジャモのタイカイデン", 104, 100, "https://assets.tcgdex.net/ja/SV/SV9/104/low.webp"],
+["ナンジャモのハラバリー", 114, 100, "https://assets.tcgdex.net/ja/SV/SV9/114/low.webp"],
+["ニャオハ", 75, 73, "https://assets.tcgdex.net/ja/SV/SV1a/075/low.webp"],
+["ニャビー", 75, 71, "https://assets.tcgdex.net/ja/SV/SV5M/075/low.webp"],
+["ニャローテ", 76, 73, "https://assets.tcgdex.net/ja/SV/SV1a/076/low.webp"],
+["ニンフィア", 212, 187, "https://assets.tcgdex.net/ja/SV/SV8a/212/low.webp"],
+["ネモ", 343, 190, "https://assets.tcgdex.net/ja/SV/SV4a/343/low.webp"],
+["ネモ", 351, 190, "https://assets.tcgdex.net/ja/SV/SV4a/351/low.webp"],
+["ネリネ", 232, 187, "https://assets.tcgdex.net/ja/SV/SV8a/232/low.webp"],
+["ノココッチ", 120, 100, "https://assets.tcgdex.net/ja/SV/SV9/120/low.webp"],
+["ハッサム", 89, 71, "https://assets.tcgdex.net/ja/SV/SV5M/089/low.webp"],
+["ハネッコ", 195, 190, "https://assets.tcgdex.net/ja/SV/SV4a/195/low.webp"],
+["ハピナス", 254, 184, "https://assets.tcgdex.net/ja/S/S8b/254/low.webp"],
+["ハヤシガメ", 72, 71, "https://assets.tcgdex.net/ja/SV/SV5K/072/low.webp"],
+["ハラバリー", 86, 71, "https://assets.tcgdex.net/ja/SV/SV2D/086/low.webp"],
+["ハリマロン", 84, 83, "https://assets.tcgdex.net/ja/M/M4/084/low.webp"],
+["ハルクジラ", 113, 98, "https://assets.tcgdex.net/ja/SV/SV10/113/low.webp"],
+["バウッツェル", 119, 102, "https://assets.tcgdex.net/ja/SV/SV7/119/low.webp"],
+["バウッツェル", 129, 102, "https://assets.tcgdex.net/ja/SV/SV7/129/low.webp"],
+["バオッキーvstar", 214, 172, "https://assets.tcgdex.net/ja/S/S12a/214/low.webp"],
+["バシャーモ", 101, 98, "https://assets.tcgdex.net/ja/SV/SV10/101/low.webp"],
+["バリヤード", 69, 66, "https://assets.tcgdex.net/ja/SM/SM6b/069/low.webp"],
+["バリヤード", 179, 165, "https://assets.tcgdex.net/ja/SV/SV2a/179/low.webp"],
+["バンギラス", 122, 108, "https://assets.tcgdex.net/ja/SV/SV3/122/low.webp"],
+["パチリス", 84, 78, "https://assets.tcgdex.net/ja/SV/SV1V/084/low.webp"],
+["パラソルおねえさん", 89, 62, "https://assets.tcgdex.net/ja/SV/SV3a/089/low.webp"],
+["パンプジン", 100, 83, "https://assets.tcgdex.net/ja/M/M4/100/low.webp"],
+["パーモット", 85, 78, "https://assets.tcgdex.net/ja/SV/SV1V/085/low.webp"],
+["ヒスイダイケンキ", 229, 172, "https://assets.tcgdex.net/ja/S/S12a/229/low.webp"],
+["ヒスイダイケンキvstar", 230, 172, "https://assets.tcgdex.net/ja/S/S12a/230/low.webp"],
+["ヒスイバクフーンvstar", 85, 67, "https://assets.tcgdex.net/ja/S/S9a/085/low.webp"],
+["ヒトカゲ", 168, 165, "https://assets.tcgdex.net/ja/SV/SV2a/168/low.webp"],
+["ヒナツ", 95, 71, "https://assets.tcgdex.net/ja/S/S10a/095/low.webp"],
+["ヒビキのバクフーン", 70, 63, "https://assets.tcgdex.net/ja/SV/SV9a/070/low.webp"],
+["ヒビキのホウオウ", 77, 63, "https://assets.tcgdex.net/ja/SV/SV9a/077/low.webp"],
+["ヒビキのホウオウ", 86, 63, "https://assets.tcgdex.net/ja/SV/SV9a/086/low.webp"],
+["ヒビキのホウオウ", 90, 63, "https://assets.tcgdex.net/ja/SV/SV9a/090/low.webp"],
+["ヒビキの冒険", 89, 63, "https://assets.tcgdex.net/ja/SV/SV9a/089/low.webp"],
+["ピカチュウ", 54, 49, "https://assets.tcgdex.net/ja/SM/SM11b/054/low.webp"],
+["ピカチュウ", 132, 106, "https://assets.tcgdex.net/ja/SV/SV8/132/low.webp"],
+["ピカチュウ", 136, 106, "https://assets.tcgdex.net/ja/SV/SV8/136/low.webp"],
+["ピカチュウ", 236, 187, "https://assets.tcgdex.net/ja/SV/SV8a/236/low.webp"],
+["ピジョット", 128, 108, "https://assets.tcgdex.net/ja/SV/SV3/128/low.webp"],
+["ピジョット", 136, 108, "https://assets.tcgdex.net/ja/SV/SV3/136/low.webp"],
+["ピーニャ", 96, 71, "https://assets.tcgdex.net/ja/SV/SV2P/096/low.webp"],
+["フィオネ", 71, 66, "https://assets.tcgdex.net/ja/SV/SV5a/071/low.webp"],
+["フォッコ", 85, 83, "https://assets.tcgdex.net/ja/M/M4/085/low.webp"],
+["フシギソウ", 167, 165, "https://assets.tcgdex.net/ja/SV/SV2a/167/low.webp"],
+["フシギバナ", 184, 165, "https://assets.tcgdex.net/ja/SV/SV2a/184/low.webp"],
+["フシギバナ", 200, 165, "https://assets.tcgdex.net/ja/SV/SV2a/200/low.webp"],
+["フライゴン", 79, 64, "https://assets.tcgdex.net/ja/SV/SV7a/079/low.webp"],
+["フリーザー", 102, 100, "https://assets.tcgdex.net/ja/SV/SV9/102/low.webp"],
+["フーディン", 190, 165, "https://assets.tcgdex.net/ja/SV/SV2a/190/low.webp"],
+["フーパ", 107, 100, "https://assets.tcgdex.net/ja/S/S8/107/low.webp"],
+["ブビィ", 68, 66, "https://assets.tcgdex.net/ja/SV/SV4K/068/low.webp"],
+["ブライア", 132, 102, "https://assets.tcgdex.net/ja/SV/SV7/132/low.webp"],
+["ブラッキー", 217, 187, "https://assets.tcgdex.net/ja/SV/SV8a/217/low.webp"],
+["ブラックキュレム", 77, 64, "https://assets.tcgdex.net/ja/SV/SV7a/077/low.webp"],
+["ブリジュラス", 80, 64, "https://assets.tcgdex.net/ja/SV/SV7a/080/low.webp"],
+["ブリムオンvmax", 224, 172, "https://assets.tcgdex.net/ja/S/S12a/224/low.webp"],
+["ブロロローム", 78, 64, "https://assets.tcgdex.net/ja/SV/SV6a/078/low.webp"],
+["ブロロローム", 135, 108, "https://assets.tcgdex.net/ja/SV/SV3/135/low.webp"],
+["ブースター", 202, 187, "https://assets.tcgdex.net/ja/SV/SV8a/202/low.webp"],
+["ブーバーン", 175, 172, "https://assets.tcgdex.net/ja/S/S12a/175/low.webp"],
+["プラスル", 65, 62, "https://assets.tcgdex.net/ja/SV/SV3a/065/low.webp"],
+["プリズムタワー", 113, 83, "https://assets.tcgdex.net/ja/M/M4/113/low.webp"],
+["ヘイラッシャ", 78, 63, "https://assets.tcgdex.net/ja/SV/SV9a/078/low.webp"],
+["ヘラクロス", 72, 71, "https://assets.tcgdex.net/ja/SV/SV2D/072/low.webp"],
+["ベルのまごころ", 92, 71, "https://assets.tcgdex.net/ja/SV/SV5M/092/low.webp"],
+["ベルのまごころ", 97, 71, "https://assets.tcgdex.net/ja/SV/SV5M/097/low.webp"],
+["ペパーのマフィティフ", 81, 63, "https://assets.tcgdex.net/ja/SV/SV9a/081/low.webp"],
+["ホウオウ", 80, 68, "https://assets.tcgdex.net/ja/S/S11a/080/low.webp"],
+["ホゲータ", 78, 73, "https://assets.tcgdex.net/ja/SV/SV1a/078/low.webp"],
+["ホップのザシアン", 118, 100, "https://assets.tcgdex.net/ja/SV/SV9/118/low.webp"],
+["ボスの指令", 250, 172, "https://assets.tcgdex.net/ja/S/S12a/250/low.webp"],
+["ボタン", 354, 190, "https://assets.tcgdex.net/ja/SV/SV4a/354/low.webp"],
+["ボルケニオン", 113, 100, "https://assets.tcgdex.net/ja/SV/SV9/113/low.webp"],
+["ボーマンダ", 119, 100, "https://assets.tcgdex.net/ja/SV/SV9/119/low.webp"],
+["ボーマンダ", 129, 100, "https://assets.tcgdex.net/ja/SV/SV9/129/low.webp"],
+["ポッドとデントとコーン", 115, 100, "https://assets.tcgdex.net/ja/S/S8/115/low.webp"],
+["マイナン", 66, 62, "https://assets.tcgdex.net/ja/SV/SV3a/066/low.webp"],
+["マギアナ", 79, 68, "https://assets.tcgdex.net/ja/S/S11a/079/low.webp"],
+["マグカルゴ", 62, 60, "https://assets.tcgdex.net/ja/SM/SM7a/062/low.webp"],
+["マシマシラ", 80, 64, "https://assets.tcgdex.net/ja/SV/SV6a/080/low.webp"],
+["マシマシラ", 88, 64, "https://assets.tcgdex.net/ja/SV/SV6a/088/low.webp"],
+["マスカーニャ", 96, 73, "https://assets.tcgdex.net/ja/SV/SV1a/096/low.webp"],
+["マツバの確信", 97, 71, "https://assets.tcgdex.net/ja/SV/SV5K/097/low.webp"],
+["マナフィ", 178, 172, "https://assets.tcgdex.net/ja/S/S12a/178/low.webp"],
+["マンムー", 116, 100, "https://assets.tcgdex.net/ja/SV/SV9/116/low.webp"],
+["マーシャドー&カイリキー", 42, 95, "https://assets.tcgdex.net/ja/SM/SM10/042/low.webp"],
+["マーシャドー&カイリキー", 101, 95, "https://assets.tcgdex.net/ja/SM/SM10/101/low.webp"],
+["ミカンのまなざし", 129, 106, "https://assets.tcgdex.net/ja/SV/SV8/129/low.webp"],
+["ミツルの思いやり", 91, 63, "https://assets.tcgdex.net/ja/M/M1S/091/low.webp"],
+["ミミズズ", 121, 102, "https://assets.tcgdex.net/ja/SV/SV7/121/low.webp"],
+["ミミッキュ", 58, 49, "https://assets.tcgdex.net/ja/SM/SM11b/058/low.webp"],
+["ミミッキュ", 233, 184, "https://assets.tcgdex.net/ja/S/S8b/233/low.webp"],
+["ミミッキュvmax", 234, 184, "https://assets.tcgdex.net/ja/S/S8b/234/low.webp"],
+["ミュウ", 208, 165, "https://assets.tcgdex.net/ja/SV/SV2a/208/low.webp"],
+["ミュウツー", 183, 165, "https://assets.tcgdex.net/ja/SV/SV2a/183/low.webp"],
+["ミライドン", 94, 78, "https://assets.tcgdex.net/ja/SV/SV1V/094/low.webp"],
+["ミライドン", 106, 78, "https://assets.tcgdex.net/ja/SV/SV1V/106/low.webp"],
+["ミロカロス", 121, 106, "https://assets.tcgdex.net/ja/SV/SV8/121/low.webp"],
+["ムサシとコジロウ", 62, 56, "https://assets.tcgdex.net/ja/SM/SM10b/062/low.webp"],
+["メガカエンジシ", 97, 83, "https://assets.tcgdex.net/ja/M/M4/097/low.webp"],
+["メガガルーラ", 80, 63, "https://assets.tcgdex.net/ja/M/M1S/080/low.webp"],
+["メガガルーラ", 89, 63, "https://assets.tcgdex.net/ja/M/M1S/089/low.webp"],
+["メガゲッコウガ", 114, 83, "https://assets.tcgdex.net/ja/M/M4/114/low.webp"],
+["メガサーナイト", 87, 63, "https://assets.tcgdex.net/ja/M/M1S/087/low.webp"],
+["メガヤミラミ&バンギラス", 102, 94, "https://assets.tcgdex.net/ja/SM/SM11/102/low.webp"],
+["メガヤンマ", 76, 63, "https://assets.tcgdex.net/ja/SV/SV9a/076/low.webp"],
+["メガユキノオー", 76, 63, "https://assets.tcgdex.net/ja/M/M1S/076/low.webp"],
+["メガライボルト", 77, 63, "https://assets.tcgdex.net/ja/M/M1S/077/low.webp"],
+["メガラティアス", 79, 63, "https://assets.tcgdex.net/ja/M/M1S/079/low.webp"],
+["メガラティアス", 88, 63, "https://assets.tcgdex.net/ja/M/M1S/088/low.webp"],
+["メロン", 244, 172, "https://assets.tcgdex.net/ja/S/S12a/244/low.webp"],
+["モノマネむすめ", 77, 66, "https://assets.tcgdex.net/ja/SM/SM6b/077/low.webp"],
+["モモワロウ", 219, 187, "https://assets.tcgdex.net/ja/SV/SV8a/219/low.webp"],
+["モンジャラ", 178, 165, "https://assets.tcgdex.net/ja/SV/SV2a/178/low.webp"],
+["ヤドン", 82, 78, "https://assets.tcgdex.net/ja/SV/SV1V/082/low.webp"],
+["ヤバソチャ", 79, 66, "https://assets.tcgdex.net/ja/SV/SV5a/079/low.webp"],
+["ユウリ", 276, 184, "https://assets.tcgdex.net/ja/S/S8b/276/low.webp"],
+["ユキメノコ", 75, 62, "https://assets.tcgdex.net/ja/SV/SV3a/075/low.webp"],
+["ヨノワール", 70, 64, "https://assets.tcgdex.net/ja/SV/SV6a/070/low.webp"],
+["ヨマワル", 68, 64, "https://assets.tcgdex.net/ja/SV/SV6a/068/low.webp"],
+["ラジュルネ", 158, 150, "https://assets.tcgdex.net/ja/SM/SM8b/158/low.webp"],
+["ラティアス", 87, 64, "https://assets.tcgdex.net/ja/SV/SV7a/087/low.webp"],
+["ラティオス", 70, 64, "https://assets.tcgdex.net/ja/SV/SV7a/070/low.webp"],
+["ラニュイ", 160, 150, "https://assets.tcgdex.net/ja/SM/SM8b/160/low.webp"],
+["ラビフット", 106, 102, "https://assets.tcgdex.net/ja/SV/SV7/106/low.webp"],
+["ラプラス", 117, 102, "https://assets.tcgdex.net/ja/SV/SV7/117/low.webp"],
+["リザード", 169, 165, "https://assets.tcgdex.net/ja/SV/SV2a/169/low.webp"],
+["リザードン", 125, 108, "https://assets.tcgdex.net/ja/SV/SV3/125/low.webp"],
+["リザードン", 201, 165, "https://assets.tcgdex.net/ja/SV/SV2a/201/low.webp"],
+["リップ", 92, 66, "https://assets.tcgdex.net/ja/SV/SV4M/092/low.webp"],
+["リーフィアvstar", 210, 172, "https://assets.tcgdex.net/ja/S/S12a/210/low.webp"],
+["リーリエのアブリボン", 105, 100, "https://assets.tcgdex.net/ja/SV/SV9/105/low.webp"],
+["リーリエのピッピ", 115, 100, "https://assets.tcgdex.net/ja/SV/SV9/115/low.webp"],
+["リーリエのピッピ", 126, 100, "https://assets.tcgdex.net/ja/SV/SV9/126/low.webp"],
+["ルカリオvstar", 226, 172, "https://assets.tcgdex.net/ja/S/S12a/226/low.webp"],
+["ルガルガン", 227, 150, "https://assets.tcgdex.net/ja/SM/SM8b/227/low.webp"],
+["ルギア", 109, 98, "https://assets.tcgdex.net/ja/S/S12/109/low.webp"],
+["ルスワール", 159, 150, "https://assets.tcgdex.net/ja/SM/SM8b/159/low.webp"],
+["ルチアのアピール", 91, 64, "https://assets.tcgdex.net/ja/SV/SV7a/091/low.webp"],
+["ルミタン", 157, 150, "https://assets.tcgdex.net/ja/SM/SM8b/157/low.webp"],
+["レアコイル", 112, 106, "https://assets.tcgdex.net/ja/SV/SV8/112/low.webp"],
+["レジエレキvmax", 115, 98, "https://assets.tcgdex.net/ja/S/S12/115/low.webp"],
+["レジロック", 115, 98, "https://assets.tcgdex.net/ja/SV/SV10/115/low.webp"],
+["レントラー", 118, 101, "https://assets.tcgdex.net/ja/SV/SV6/118/low.webp"],
+["ロケット団のクロバット", 117, 98, "https://assets.tcgdex.net/ja/SV/SV10/117/low.webp"],
+["ロケット団のソーナンス", 103, 98, "https://assets.tcgdex.net/ja/SV/SV10/103/low.webp"],
+["ロケット団のニドキング", 116, 98, "https://assets.tcgdex.net/ja/SV/SV10/116/low.webp"],
+["ロケット団のファイヤー", 112, 98, "https://assets.tcgdex.net/ja/SV/SV10/112/low.webp"],
+["ロケット団のファイヤー", 124, 98, "https://assets.tcgdex.net/ja/SV/SV10/124/low.webp"],
+["ロケット団のペルシアン", 118, 98, "https://assets.tcgdex.net/ja/SV/SV10/118/low.webp"],
+["ロケット団のミュウツー", 114, 98, "https://assets.tcgdex.net/ja/SV/SV10/114/low.webp"],
+["ロケット団のミュウツー", 125, 98, "https://assets.tcgdex.net/ja/SV/SV10/125/low.webp"],
+["ロケット団のミュウツー", 130, 98, "https://assets.tcgdex.net/ja/SV/SV10/130/low.webp"],
+["ロケット団のラムダ", 122, 98, "https://assets.tcgdex.net/ja/SV/SV10/122/low.webp"],
+["ロケット団のランス", 123, 98, "https://assets.tcgdex.net/ja/SV/SV10/123/low.webp"],
+["ワタル", 122, 98, "https://assets.tcgdex.net/ja/S/S12/122/low.webp"],
+["博士の研究", 266, 184, "https://assets.tcgdex.net/ja/S/S8b/266/low.webp"],
+["基本雷エネルギー", 108, 78, "https://assets.tcgdex.net/ja/SV/SV1V/108/low.webp"],
+["夜のタンカ", 137, 106, "https://assets.tcgdex.net/ja/SV/SV8/137/low.webp"],
+["怖いお兄さん", 122, 100, "https://assets.tcgdex.net/ja/SV/SV9/122/low.webp"],
+["暗号マニアの解読", 90, 71, "https://assets.tcgdex.net/ja/SV/SV5M/090/low.webp"]
+];
+let ifApplyStarted=false;
+async function maybeApplyImagesFill20261222(){
+ if(ifApplyStarted)return;
+ if(new URLSearchParams(location.search).get('apply')!==IF_APPLY_PARAM)return;
+ if(!user)return;
+ if(localStorage.getItem(IF_DONE_FLAG))return;
+ ifApplyStarted=true;
+ const ok=await runImagesFill20261222();
+ if(ok)localStorage.setItem(IF_DONE_FLAG,'1');
+}
+async function runImagesFill20261222(){
+ try{
+  setApplyStatus('画像が無い在庫へ画像を設定しています…');
+  const {data:allItems,error}=await sb.from('items').select('*');
+  if(error)throw error;
+  const byKey=new Map(IF_MAP.map(e=>[e[0]+'|'+e[1]+'/'+e[2],e[3]]));
+  const parseCode=c=>{const m=String(c||'').match(/(\d{1,3})\s*\/\s*(\d{2,3})/);return m?[parseInt(m[1],10),parseInt(m[2],10)]:null;};
+  const nameKeys=n=>{const a=normCardName(n);const b=normCardName(String(n||'').replace(/psa\s*\d+/gi,''));return a===b?[a]:[a,b];};
+  let changed=0;const changedNames=[];
+  for(const it of (allItems||[])){
+   if(it.image_url)continue;
+   const pc=parseCode(it.code);
+   if(!pc)continue;
+   let url=null;
+   for(const nk of nameKeys(it.name)){
+    url=byKey.get(nk+'|'+pc[0]+'/'+pc[1]);
+    if(url)break;
+   }
+   if(!url)continue;
+   const {error:upErr}=await sb.from('items').update({image_url:url,updated_by:user.email}).eq('id',it.id);
+   if(upErr)throw upErr;
+   changed++;changedNames.push(it.name+'（'+(it.code||'')+'）');
+  }
+  const {data:after,error:afterErr}=await sb.from('items').select('*');
+  if(afterErr)throw afterErr;
+  const noPhoto=(after||[]).filter(it=>!it.image_url).map(it=>it.name+'（'+(it.code||'型番なし')+'）');
+  if(changed){
+   const {data:logs}=await sb.from('activity').select('*').eq('action','写真補完').like('detail','%'+IF_MARKER+'%');
+   if(!(logs||[]).length){
+    const {error:logErr}=await sb.from('activity').insert({actor:user.email,action:'写真補完',detail:'画像補完 '+changed+'件 '+IF_MARKER+' '+changedNames.join('、')});
+    if(logErr)throw logErr;
+   }
+  }
+  history.replaceState(null,'',location.pathname+location.hash);
+  await load();
+  setApplyStatus('反映完了：画像を設定 '+changed+'件'+(changedNames.length?'（'+changedNames.join('、')+'）':'')+'\n画像がまだ無いアイテム：'+(noPhoto.length?noPhoto.join('、'):'なし'),true);
+  return true;
+ }catch(err){
+  setApplyStatus('画像補完に失敗しました。\n'+(err&&err.message?err.message:String(err))+'\n同じURLをもう一度開くと、不足分だけ再試行します。',false);
+  return false;
+ }
+}
 
 init();
 </script></body></html>
