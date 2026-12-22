@@ -471,6 +471,7 @@ async function load(){resultCount&&(resultCount.textContent='読み込み中…'
  maybeApplyHachiojiAppraisal1209();
  maybeApplyAkibaShinjukuExpense();
  maybeApplySnkrdunkSale20261222();
+ maybeApplyCardwingsSale20261222();
 }
 function shopRange(it){
  const ps=storePrices.filter(p=>p.item_id===it.id&&p.buy_price!=null).map(p=>p.buy_price);
@@ -3610,5 +3611,153 @@ async function runSnkrdunkApply(){
 }
 
 
+
+// 2026-12-22 カードウィングス秋葉原駅前店：売却147点・44,150円（明細113行→同名・同型番・同単価をまとめて105件）の反映用URL。
+// ログイン済みで ?apply=cardwings-sale-20261222-v1 を開くと実行する。
+// 1回限りフラグは localStorage の 'cardwings-apply-20261222' を使い、ログイン済みのときだけ判定し、成功したときにだけ立てる。
+// 査定は store_prices へ source のマーカーで不足分だけ投入し二重記録しない（buy_price は単価）。
+// 売却は sales へ105件を登録し、在庫を名前＋型番の厳密照合で差し引く（数量は明細の数量ぶん）。
+// レシートで「【タワー店】」表記の2件（ユキメノコex・ガブリアスex）と「【s11】」表記の1件（ドラピオンV）は、補足に元の表記を残す。
+const CW_APPLY_PARAM='cardwings-sale-20261222-v1';
+const CW_DONE_FLAG='cardwings-apply-20261222';
+const CW_STORE='カードウィングス秋葉原駅前店';
+const CW_SALE_MARKER='[カードウィングス売却20261222]';
+// [連番, 表示名, 照合名, 型番, 単価, 数量, 補足]
+const CW_LIST=[[1,"ジラーチV","ジラーチV","071/067",1000,1,""],[2,"ケッキングex","ケッキングex","126/106",200,1,""],[3,"エレキブルex","エレキブルex","079/063",200,1,""],[4,"ミライドンex","ミライドンex","094/078",200,2,""],[5,"フーディンex","フーディンex","190/165",600,1,""],[6,"ジュペッタex","ジュペッタex","095/078",100,2,""],[7,"ボーマンダex","ボーマンダex","119/100",200,2,""],[8,"アローラナッシーex","アローラナッシーex","081/064",200,1,""],[9,"シャリタツex","シャリタツex","125/106",200,1,""],[10,"ミミズズex","ミミズズex","121/102",200,2,""],[11,"エンペルトex","エンペルトex","099/080",250,1,""],[12,"ブリジュラスex","ブリジュラスex","080/064",300,1,""],[13,"ロケット団のペルシアンex","ロケット団のペルシアンex","118/098",700,2,""],[14,"メガラティアスex","メガラティアスex","079/063",200,1,""],[15,"バッフロンex","バッフロンex","164/086",200,2,""],[16,"ペパーのマフィティフex","ペパーのマフィティフex","081/063",200,1,""],[17,"ロケット団のクロバットex","ロケット団のクロバットex","117/098",400,1,""],[18,"サザンドラex","サザンドラex","163/086",200,2,""],[19,"ハッサムex","ハッサムex","089/071",250,2,""],[20,"ホップのザシアンex","ホップのザシアンex","118/100",250,1,""],[21,"スイクンV","スイクンV","068/067",800,1,""],[22,"バウッツェルex","バウッツェルex","119/102",300,1,""],[23,"デカヌチャンex","デカヌチャンex","087/071",150,2,""],[24,"パンプジンex","パンプジンex","100/083",200,1,""],[25,"オーガポンいしずえのめんex","オーガポンいしずえのめんex","119/101",300,1,""],[26,"フライゴンex","フライゴンex","079/064",300,1,""],[27,"ブルンゲルex","ブルンゲルex","162/086",300,2,""],[28,"ムウマージex","ムウマージex","097/080",200,3,""],[29,"ドリュウズex","ドリュウズex","163/086",200,2,""],[30,"レジロックex","レジロックex","115/098",200,1,""],[31,"ロケット団のニドキングex","ロケット団のニドキングex","116/098",500,2,""],[32,"ガチグマアカツキex","ガチグマアカツキex","084/066",200,1,""],[33,"エースバーンex","エースバーンex","116/102",200,1,""],[34,"チャーレムex","チャーレムex","120/102",200,2,""],[35,"ピジョットex","ピジョットex","128/108",200,1,""],[36,"サザンドラex","サザンドラex","124/106",500,1,""],[37,"オーガポンかまどのめんex","オーガポンかまどのめんex","115/101",200,1,""],[38,"ヒビキのホウオウex","ヒビキのホウオウex","077/063",800,1,""],[39,"ボルケニオンex","ボルケニオンex","113/100",200,3,""],[40,"スコヴィランex","スコヴィランex","120/106",200,2,""],[41,"メガカエンジシex","メガカエンジシex","097/083",200,1,"カード名はレシート印字どおり（要確認）"],[42,"ウインディex","ウインディex","092/078",300,1,""],[43,"コオリッポex","コオリッポex","121/108",200,1,""],[44,"ドダイトスex","ドダイトスex","084/071",200,1,""],[45,"キュウコンex","キュウコンex","188/165",1000,1,""],[46,"ガオガエンex","ガオガエンex","085/071",200,1,""],[47,"ユキメノコex","ユキメノコex","075/062",100,3,"レシート表記は【タワー店】ユキメノコex"],[48,"ヤバソチャex","ヤバソチャex","079/066",200,2,""],[49,"オリーヴァex","オリーヴァex","111/098",700,1,""],[50,"フシギバナex","フシギバナex","184/165",1000,1,""],[51,"メガヘラクロスex","メガヘラクロスex","093/080",200,2,""],[52,"メガヤンマex","メガヤンマex","076/063",200,1,""],[53,"オーガポンいどのめんex","オーガポンいどのめんex","117/101",400,1,""],[54,"ウネルミナモex","ウネルミナモex","086/071",200,1,""],[55,"アイアントex","アイアントex","119/106",200,1,""],[56,"ラプラスex","ラプラスex","117/102",400,1,""],[57,"ケルディオex","ケルディオex","161/086",200,2,""],[58,"ギャラドスex","ギャラドスex","091/078",1000,1,""],[59,"アヤシシV","アヤシシV","076/067",200,1,""],[60,"ルギアV","ルギアV","109/098",1800,1,""],[61,"ホウオウV","ホウオウV","080/068",1200,1,""],[62,"ドラピオンV","ドラピオンV","107/100",100,2,"レシート表記は【s11】ドラピオンV"],[63,"マシマシラex","マシマシラex","080/064",200,1,""],[64,"マギアナV","マギアナV","079/068",200,1,""],[65,"フーパV","フーパV","107/100",200,1,""],[66,"カイリキーV","カイリキーV","072/067",300,1,""],[67,"ジャローダex","ジャローダex","159/086",200,2,""],[68,"ミロカロスex","ミロカロスex","121/106",500,3,""],[69,"イルカマンex","イルカマンex","116/101",200,1,""],[70,"ガブリアスex","ガブリアスex","076/062",1200,1,"レシート表記は【タワー店】ガブリアスex"],[71,"ヘイラッシャex","ヘイラッシャex","078/063",200,1,""],[72,"メガゼラオラex","メガゼラオラex","096/081",250,1,""],[73,"メガライボルトex","メガライボルトex","077/063",200,1,""],[74,"ブラックキュレムex","ブラックキュレムex","077/064",700,2,""],[75,"バンギラスex","バンギラスex","122/108",100,2,""],[76,"キュレムex","キュレムex","160/086",200,2,""],[77,"ロトムex","ロトムex","096/080",200,1,""],[78,"テツノイバラex","テツノイバラex","081/066",300,1,""],[79,"ウミトリオex","ウミトリオex","087/071",200,1,""],[80,"テツノカイナex","テツノカイナex","079/066",200,1,""],[81,"ブロロロームex","ブロロロームex","078/064",200,2,""],[82,"ハルクジラex","ハルクジラex","113/098",200,2,""],[83,"ナンジャモのハラバリーex","ナンジャモのハラバリーex","114/100",500,1,""],[84,"レントラーex","レントラーex","118/101",250,2,""],[85,"シロデスナex","シロデスナex","123/106",200,1,""],[86,"ハラバリーex","ハラバリーex","086/071",100,2,""],[87,"ジバコイルex","ジバコイルex","093/078",100,2,""],[88,"メロエッタex","メロエッタex","162/086",200,2,""],[89,"デデンネex","デデンネex","089/073",200,1,""],[90,"メガユキノオーex","メガユキノオーex","076/063",200,1,""],[91,"マンムーex","マンムーex","116/100",200,1,""],[92,"怖いお兄さん","怖いお兄さん","122/100",200,1,""],[93,"アンフェアスタンプ","アンフェアスタンプ","053/066",800,1,""],[94,"ワンダーパッチ","ワンダーパッチ","104/080",350,2,""],[95,"バトルコロシアム","バトルコロシアム","108/080",150,2,""],[96,"イグニッションエネルギー","イグニッションエネルギー","109/080",150,2,""],[97,"なかよしポフィン","なかよしポフィン","081/063",200,1,""],[98,"プリズムタワー","プリズムタワー","113/083",200,1,""],[99,"ふしぎなアメ","ふしぎなアメ","082/063",100,4,""],[100,"ジラーチV","ジラーチV","071/067",500,1,""],[101,"アルセウスV","アルセウスV","111/100",300,1,""],[102,"レシラムex","レシラムex","160/086",500,1,""],[103,"ロケット団のファイヤーex","ロケット団のファイヤーex","112/098",400,1,""],[104,"マホイップV","マホイップV","079/076",200,1,""],[105,"フーディンex","フーディンex","190/165",300,1,""]];
+let cwApplyStarted=false;
+async function maybeApplyCardwingsSale20261222(){
+ if(cwApplyStarted)return;
+ if(new URLSearchParams(location.search).get('apply')!==CW_APPLY_PARAM)return;
+ if(!user)return;
+ if(localStorage.getItem(CW_DONE_FLAG))return;
+ cwApplyStarted=true;
+ const ok=await runCardwingsApply();
+ if(ok)localStorage.setItem(CW_DONE_FLAG,'1');
+}
+async function runCardwingsApply(){
+ try{
+  setApplyStatus('カードウィングス秋葉原駅前店の査定・売却（147点）を反映しています…');
+  const cwTotalAmt=CW_LIST.reduce((a,x)=>a+x[4]*x[5],0);
+  const cwTotalQty=CW_LIST.reduce((a,x)=>a+x[5],0);
+  const cwUnitSum=CW_LIST.reduce((a,x)=>a+x[4],0);
+  if(CW_LIST.length!==105||cwTotalAmt!==44150||cwTotalQty!==147)throw new Error('カードウィングスのデータ件数・合計が合いません: '+CW_LIST.length+'件・'+cwTotalQty+'点・'+yen(cwTotalAmt));
+  const [{data:allItems,error:itemErr},{data:existingPrices,error:priceErr},{data:existingSales,error:saleErr}]=await Promise.all([
+   sb.from('items').select('*'),
+   sb.from('store_prices').select('*').eq('store_name',CW_STORE).eq('checked_at','2026-12-22'),
+   sb.from('sales').select('*').eq('channel',CW_STORE).eq('sold_at','2026-12-22')
+  ]);
+  if(itemErr)throw itemErr;if(priceErr)throw priceErr;if(saleErr)throw saleErr;
+  const numPart=c=>{const m=String(c||'').match(/(\d+)\s*\/\s*(\d+)\s*$/);return m?(+m[1])+'/'+(+m[2]):'';};
+  const matchItem=(name,code)=>{
+   const byName=(allItems||[]).filter(it=>it.name===name);
+   if(code){
+    const exact=byName.filter(it=>normCardCode(it.code)===normCardCode(code));
+    if(exact.length)return exact[0];
+    const byNum=byName.filter(it=>numPart(code)!==''&&numPart(it.code)===numPart(code));
+    if(byNum.length===1)return byNum[0];
+    return null;
+   }
+   if(byName.length===1)return byName[0];
+   return null;
+  };
+  // 先に売却分の在庫アイテムを解決する（未登録なら売却点数ぶんの数量で追加し、査定の照合にも使う）
+  const saleCountByKey=new Map();
+  CW_LIST.forEach(x=>{const k=x[2]+'|'+x[3];saleCountByKey.set(k,(saleCountByKey.get(k)||0)+x[5]);});
+  const matchedSales=[];const newItemWarnings=[];
+  for(const x of CW_LIST){
+   let item=matchItem(x[2],x[3]);
+   if(!item){
+    const {data:ins,error:insErr}=await sb.from('items').insert({name:x[2],code:x[3]||'',quantity:saleCountByKey.get(x[2]+'|'+x[3])||x[5],category:'カード',condition:'',notes:'在庫未登録のため売却時に追加 '+CW_SALE_MARKER,updated_by:user.email}).select('*').single();
+    if(insErr)throw insErr;
+    item=ins;allItems.push(item);
+    newItemWarnings.push(x[1]+'（'+(x[3]||'型番未確認')+'）は在庫未登録だったため追加してから差し引きました。');
+   }
+   matchedSales.push({item_name:x[1],code:x[3],note:x[6],unit:x[4],quantity:x[5],amount:x[4]*x[5],item});
+  }
+  // 査定（store_prices）へ不足分だけ投入（buy_price は単価）
+  const havePrice=new Set((existingPrices||[]).map(p=>{const m=String(p.source||'').match(/査定20261222-カードウィングス#(\d+)/);return m?+m[1]:null;}).filter(Boolean));
+  const priceRows=[];let unmatched=0;
+  for(const x of CW_LIST){
+   if(havePrice.has(x[0]))continue;
+   const it=matchItem(x[2],x[3]);if(!it)unmatched++;
+   priceRows.push({item_id:it?it.id:null,store_name:CW_STORE,buy_price:x[4],checked_at:'2026-12-22',
+    source:'2026-12-22店頭買取レシート：'+x[1]+(x[3]?'（'+x[3]+'）':'')+(x[6]?' ※'+x[6]:'')+' [査定20261222-カードウィングス#'+x[0]+']',updated_by:user.email});
+  }
+  const {data:foundStore}=await sb.from('stores').select('name').eq('name',CW_STORE).limit(1);
+  if(!foundStore||!foundStore.length)await sb.from('stores').insert({name:CW_STORE,area:'秋葉原',station:'秋葉原',memo:'2026-12-22査定・売却',updated_by:user.email});
+  if(priceRows.length){
+   const {error}=await sb.from('store_prices').insert(priceRows);
+   if(error)throw error;
+  }
+  // 売却（sales）へ不足分だけ投入し、在庫を差し引く
+  const key=x=>x.item_name+'|'+(+x.amount||0)+'|'+(+x.quantity||0);
+  const expected=new Map();matchedSales.forEach(x=>expected.set(key(x),1));
+  const markedSales=(existingSales||[]).filter(x=>String(x.notes||'').includes(CW_SALE_MARKER));
+  const unmarkedSame=(existingSales||[]).filter(x=>!String(x.notes||'').includes(CW_SALE_MARKER)&&expected.has(key(x)));
+  if(unmarkedSame.length)throw new Error('カードウィングスで同じ売却らしき記録が既に'+unmarkedSame.length+'件あります。二重投入を避けるため中止しました。');
+  const haveSale=new Map();markedSales.forEach(x=>haveSale.set(key(x),(haveSale.get(key(x))||0)+1));
+  for(const [k,n] of haveSale){if(n>(expected.get(k)||0))throw new Error('反映済みの売却記録が想定より多いため中止しました: '+k);}
+  const missingSales=matchedSales.filter(s=>!haveSale.has(key(s)));
+  let saleChanged=false;
+  for(const s of missingSales){
+   const {error}=await sb.from('sales').insert({
+    item_id:s.item?s.item.id:null,item_name:s.item_name,quantity:s.quantity,amount:s.amount,
+    channel:CW_STORE,sold_at:'2026-12-22',receipt_url:null,
+    notes:CW_SALE_MARKER+' 型番:'+(s.code||'未確認')+(s.note?'／'+s.note:'')+'／単価 '+yen(s.unit)+'×'+s.quantity+'点＝'+yen(s.amount),updated_by:user.email
+   });
+   if(error)throw error;
+   saleChanged=true;
+  }
+  const groups=new Map();
+  missingSales.forEach(s=>{if(!s.item)return;const g=groups.get(s.item.id)||{item:s.item,sold:0};g.sold+=s.quantity;groups.set(s.item.id,g);});
+  const stockWarnings=[];
+  for(const g of groups.values()){
+   let current=+g.item.quantity||0;
+   if(current<g.sold){
+    stockWarnings.push(g.item.name+'（'+(g.item.code||'')+'）は在庫が売却数より少ない（現在'+current+'・売却'+g.sold+'）ため、差し引き後は0点になります。');
+    current=g.sold;
+   }
+   const finalQty=current-g.sold;
+   const {error}=await sb.from('items').update({quantity:finalQty,updated_by:user.email,updated_at:new Date().toISOString()}).eq('id',g.item.id);
+   if(error)throw error;
+   g.item.quantity=finalQty;
+  }
+  // 反映後の確認
+  const [{data:afterPrices,error:apErr},{data:afterSales,error:asErr},{data:itemsAfter,error:iaErr},{data:allSales,error:allErr}]=await Promise.all([
+   sb.from('store_prices').select('*').eq('store_name',CW_STORE).eq('checked_at','2026-12-22'),
+   sb.from('sales').select('*').eq('channel',CW_STORE).eq('sold_at','2026-12-22'),
+   sb.from('items').select('quantity'),
+   sb.from('sales').select('amount,quantity,item_name,notes')
+  ]);
+  if(apErr)throw apErr;if(asErr)throw asErr;if(iaErr)throw iaErr;if(allErr)throw allErr;
+  const pMarked=(afterPrices||[]).filter(p=>/査定20261222-カードウィングス#\d+/.test(String(p.source||'')));
+  const pUnitTotal=pMarked.reduce((a,p)=>a+(+p.buy_price||0),0);
+  if(pMarked.length!==CW_LIST.length||pUnitTotal!==cwUnitSum)throw new Error('カードウィングス査定の確認が合いません: '+pMarked.length+'件・単価合計'+yen(pUnitTotal));
+  const sMarked=(afterSales||[]).filter(x=>String(x.notes||'').includes(CW_SALE_MARKER));
+  const sTotal=sMarked.reduce((a,x)=>a+(+x.amount||0),0);
+  const sQty=sMarked.reduce((a,x)=>a+(+x.quantity||0),0);
+  if(sMarked.length!==CW_LIST.length||sTotal!==44150||sQty!==147)throw new Error('カードウィングス売却の確認が合いません: '+sMarked.length+'件・'+sQty+'点・'+yen(sTotal));
+  if(priceRows.length){
+   const {data:logs}=await sb.from('activity').select('id').eq('action','査定記録').ilike('detail','%査定20261222-カードウィングス%').limit(1);
+   if(!(logs||[]).length)await sb.from('activity').insert({actor:user.email,action:'査定記録',detail:'カードウィングス秋葉原駅前店 査定'+CW_LIST.length+'件（買取レシートの単価） [査定20261222-カードウィングス]'});
+  }
+  if(saleChanged){
+   const {data:slogs}=await sb.from('activity').select('id').eq('action','売却記録').ilike('detail','%カードウィングス売却20261222%').limit(1);
+   if(!(slogs||[]).length)await sb.from('activity').insert({actor:user.email,action:'売却記録',detail:'カードウィングス秋葉原駅前店 売却 147点 44,150円（明細113行）'+CW_SALE_MARKER});
+  }
+  const stock=(itemsAfter||[]).reduce((a,x)=>a+(+x.quantity||0),0);
+  const saleRows=(allSales||[]).filter(x=>!isExpense(x));
+  const salesTotalAfter=saleRows.reduce((a,x)=>a+(+x.amount||0),0);
+  const salesQtyAfter=saleRows.reduce((a,x)=>a+(+x.quantity||0),0);
+  const warnings=newItemWarnings.concat(stockWarnings);
+  history.replaceState(null,'',location.pathname+location.hash);
+  await load();switchTab('sales');
+  setApplyStatus('反映完了：カードウィングス秋葉原駅前店 査定'+CW_LIST.length+'件／売却147点・44,150円\n売上合計 '+yen(salesTotalAfter)+'（'+salesQtyAfter+'点）／在庫合計 '+stock.toLocaleString()+'点'+(unmatched?'\n在庫と照合できなかった査定'+unmatched+'件も店舗ページには記録済みです。':'')+(warnings.length?'\n注意：'+warnings.join('\n'):''),true);
+  return true;
+ }catch(err){
+  setApplyStatus('カードウィングス分の反映に失敗しました。\n'+(err&&err.message?err.message:String(err))+'\n同じURLをもう一度開くと、不足分だけ再試行します。',false);
+  return false;
+ }
+}
 init();
 </script></body></html>
