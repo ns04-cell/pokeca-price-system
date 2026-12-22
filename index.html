@@ -481,6 +481,7 @@ async function load(){resultCount&&(resultCount.textContent='読み込み中…'
  maybeApplyAnnexAppraisal2_20261222();
  maybeApplyAnnexSale20261222();
  maybeApplyTowerPurchasePoints20261222();
+ maybeApplyAnnexPurchasePoints20261222();
 }
 function shopRange(it){
  const ps=storePrices.filter(p=>p.item_id===it.id&&p.buy_price!=null).map(p=>p.buy_price);
@@ -5031,6 +5032,100 @@ async function runAnnexSaleApply(){
   return true;
  }catch(err){
   setApplyStatus('晴れる屋2アネックス売却分の反映に失敗しました。\n'+(err&&err.message?err.message:String(err))+'\n同じURLをもう一度開くと、不足分だけ再試行します。',false);
+  return false;
+ }
+}
+
+// 2026-12-22 ハレツー秋葉原アネックス店でポイント購入した3点を在庫（購入）へ登録するURL。
+// ログイン済みで ?apply=annex-purchase-points-20261222-v1 を開くと実行する。フラグ 'pc-annex-purchase-points-20261222' は成功時にだけ立てる。
+// 現金支払い¥0（小計9,200円をポイントで全額調整）のため、sales（売上・購入出費）には一切記録しない。在庫（items）へだけ追加する。
+// 購入価格（ポイント相当額）は items.notes に記録し、マーカーで冪等化する（再実行しても不足分だけ追加）。
+const ANXP_APPLY_PARAM='annex-purchase-points-20261222-v1';
+const ANXP_DONE_FLAG='pc-annex-purchase-points-20261222';
+const ANXP_STORE='晴れる屋2 秋葉原アネックス店';
+const ANXP_MARKER='[アネックスポイント購入20261222]';
+// [連番, 表示名, 在庫名, 型番, 購入価格（ポイント相当額）, 数量]
+const ANXP_LIST=[[1,"マーシャドー&カイリキーGX RR","マーシャドー&カイリキーGX","SM10 042/095",600,1],[2,"ミュウex FUR","ミュウex","M6a 135/103",5000,1],[3,"ミュウツーex FUR","ミュウツーex","M6a 134/103",3600,1]];
+let anxpApplyStarted=false;
+async function maybeApplyAnnexPurchasePoints20261222(){
+ if(anxpApplyStarted)return;
+ if(new URLSearchParams(location.search).get('apply')!==ANXP_APPLY_PARAM)return;
+ if(!user)return;
+ if(localStorage.getItem(ANXP_DONE_FLAG))return;
+ anxpApplyStarted=true;
+ const ok=await runAnnexPurchasePointsApply();
+ if(ok)localStorage.setItem(ANXP_DONE_FLAG,'1');
+}
+async function runAnnexPurchasePointsApply(){
+ try{
+  setApplyStatus('ハレツー秋葉原アネックス店のポイント購入3点を在庫に登録しています…');
+  const anxpSum=ANXP_LIST.reduce((a,x)=>a+x[4]*x[5],0);
+  const anxpQty=ANXP_LIST.reduce((a,x)=>a+x[5],0);
+  if(ANXP_LIST.length!==3||anxpSum!==9200||anxpQty!==3)throw new Error('アネックスポイント購入データの件数・合計が合いません: '+ANXP_LIST.length+'件・'+anxpQty+'点・'+yen(anxpSum));
+  const [{data:allItems,error:itemErr},{data:allSales0,error:allErr0}]=await Promise.all([
+   sb.from('items').select('*'),
+   sb.from('sales').select('amount,quantity,item_name,notes')
+  ]);
+  if(itemErr)throw itemErr;if(allErr0)throw allErr0;
+  const salesAmt0=(allSales0||[]).reduce((a,x)=>a+(+x.amount||0),0);
+  const expAmt0=(allSales0||[]).filter(x=>isExpense(x)).reduce((a,x)=>a+(+x.amount||0),0);
+  const numPart=c=>{const m=String(c||'').match(/(\d+)\s*\/\s*(\d+)\s*$/);return m?(+m[1])+'/'+(+m[2]):'';};
+  const matchItem=(name,code)=>{
+   const byName=(allItems||[]).filter(it=>it.name===name);
+   if(code){
+    const exact=byName.filter(it=>normCardCode(it.code)===normCardCode(code));
+    if(exact.length)return exact[0];
+    const byNum=byName.filter(it=>numPart(code)!==''&&numPart(it.code)===numPart(code));
+    if(byNum.length===1)return byNum[0];
+    return null;
+   }
+   if(byName.length===1)return byName[0];
+   return null;
+  };
+  let changed=false;
+  for(const x of ANXP_LIST){
+   const mark=ANXP_MARKER+'-#'+x[0];
+   const already=(allItems||[]).some(it=>String(it.notes||'').includes(mark));
+   if(already)continue;
+   const note='2026-12-22 ハレツー秋葉原アネックス店でポイント購入（現金支払い¥0） 購入価格'+x[4].toLocaleString()+'円（ポイント相当額） '+mark;
+   const item=matchItem(x[2],x[3]);
+   if(item){
+    const newQty=(+item.quantity||0)+x[5];
+    const newNotes=(String(item.notes||'')?String(item.notes)+' ':'')+note;
+    const {error}=await sb.from('items').update({quantity:newQty,notes:newNotes,updated_by:user.email,updated_at:new Date().toISOString()}).eq('id',item.id);
+    if(error)throw error;
+    item.quantity=newQty;item.notes=newNotes;
+   }else{
+    const {data:ins,error:insErr}=await sb.from('items').insert({name:x[2],code:x[3]||'',quantity:x[5],category:'カード',condition:'',notes:note,updated_by:user.email}).select('*').single();
+    if(insErr)throw insErr;
+    allItems.push(ins);
+   }
+   changed=true;
+  }
+  // 反映後の確認：マーカー付き在庫が各行ちょうど1件あること、売上・出費の合計が変わっていないこと
+  const [{data:itemsAfter,error:iaErr},{data:allSales,error:allErr}]=await Promise.all([
+   sb.from('items').select('*'),
+   sb.from('sales').select('amount,quantity,item_name,notes')
+  ]);
+  if(iaErr)throw iaErr;if(allErr)throw allErr;
+  for(const x of ANXP_LIST){
+   const n=(itemsAfter||[]).filter(it=>String(it.notes||'').includes(ANXP_MARKER+'-#'+x[0])).length;
+   if(n!==1)throw new Error('アネックスポイント購入の確認が合いません: '+x[1]+' のマーカー付き在庫が'+n+'件');
+  }
+  const salesAmt1=(allSales||[]).reduce((a,x)=>a+(+x.amount||0),0);
+  const expAmt1=(allSales||[]).filter(x=>isExpense(x)).reduce((a,x)=>a+(+x.amount||0),0);
+  if(salesAmt1!==salesAmt0||expAmt1!==expAmt0)throw new Error('売上・出費の合計が変わってしまいました: 売上 '+yen(salesAmt0)+'→'+yen(salesAmt1)+'／出費 '+yen(expAmt0)+'→'+yen(expAmt1));
+  if(changed){
+   const {data:logs}=await sb.from('activity').select('id').eq('action','購入記録').ilike('detail','%アネックスポイント購入20261222%').limit(1);
+   if(!(logs||[]).length)await sb.from('activity').insert({actor:user.email,action:'購入記録',detail:'ハレツー秋葉原アネックス店 ポイント購入3点（マーシャドー&カイリキーGX RR 600円／ミュウex FUR 5,000円／ミュウツーex FUR 3,600円・ポイント相当額、現金支払い¥0）を在庫に追加 '+ANXP_MARKER});
+  }
+  const stock=(itemsAfter||[]).reduce((a,x)=>a+(+x.quantity||0),0);
+  history.replaceState(null,'',location.pathname+location.hash);
+  await load();switchTab('inventory');
+  setApplyStatus('反映完了：ハレツー秋葉原アネックス店 ポイント購入3点・'+yen(anxpSum)+'（ポイント相当額）を在庫に追加しました\nマーシャドー&カイリキーGX RR '+yen(600)+'／ミュウex FUR '+yen(5000)+'／ミュウツーex FUR '+yen(3600)+'\n現金支払い¥0のため、購入・出費合計と売上には影響していません。／在庫合計 '+stock.toLocaleString()+'点',true);
+  return true;
+ }catch(err){
+  setApplyStatus('アネックスポイント購入の反映に失敗しました。\n'+(err&&err.message?err.message:String(err))+'\n同じURLをもう一度開くと、不足分だけ再試行します。',false);
   return false;
  }
 }
