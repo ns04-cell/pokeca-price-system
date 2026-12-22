@@ -487,6 +487,7 @@ async function load(){resultCount&&(resultCount.textContent='読み込み中…'
  maybeApplyImagesFill20261222();
  maybeApplyIdentifyFix20261222();
  maybeApplyGekkougaCodeFix20261222();
+ maybeApplyIdentifyAuditFill20261222();
 }
 function shopRange(it){
  const ps=storePrices.filter(p=>p.item_id===it.id&&p.buy_price!=null).map(p=>p.buy_price);
@@ -5924,6 +5925,212 @@ async function maybeApplyGekkougaCodeFix20261222(){
   }
  }catch(err){
   setApplyStatus('型番補完に失敗しました。\n'+(err&&err.message?err.message:String(err))+'\n同じURLをもう一度開くと、不足分だけ再試行します。',false);
+ }
+}
+
+// ===== 2026-12-22 同定全件監査apply（identify-audit-fill-20261222-v1） =====
+// 本人指示「型番なし・画像なし・正体不明の行をなくす。ちゃんと調べて型番と画像まで入れる。
+// 調べても不明なものは推測で埋めず、一覧にして聞ける形にする」への対応。
+// 在庫（items）全件を対象に、
+//  ① 型番の数字はあるがセット記号が無い行へ、TCGdex（公式カードDB照合）等で一意に定まったセット記号だけを補う（IAF_SETFIX）。
+//  ② 画像が無い行へ、実在を検証済み（HTTP 200・image/webp）のTCGdex画像だけを設定する（IAF_IMG）。
+// 型番そのものが無い行・一意に定まらない行は変更せず、完了バナーに残件として全件列挙する（推測で埋めない）。
+// 売上・出費・在庫数には一切触れない（検算で一致を必須化）。冪等：補完済みの行はスキップし、補完した行にはマーカー [同定監査20261222] を notes に残す。
+const IAF_APPLY_PARAM='identify-audit-fill-20261222-v1';
+const IAF_MARKER='[同定監査20261222]';
+const IAF_SETFIX=[
+["nの筋書き",173,86,"SV11B 173/086"],
+["なかよしポフィン",81,63,"M1S 081/063"],
+["ふしぎなアメ",82,63,"M1S 082/063"],
+["アイアント",119,106,"SV8 119/106"],
+["アヤシシ",76,67,"S10D 076/067"],
+["アルセウス",111,100,"S9 111/100"],
+["アローラナッシー",81,64,"SV7a 081/064"],
+["アンフェアスタンプ",53,66,"SV5a 053/066"],
+["イグニッションエネルギー",109,80,"M2 109/080"],
+["イルカマン",116,101,"SV6 116/101"],
+["ウインディ",92,78,"SV1V 092/078"],
+["ウツギ博士のレクチャー",102,95,"SM8 102/095"],
+["ウネルミナモ",86,71,"SV5K 086/071"],
+["ウミトリオ",87,71,"SV5K 087/071"],
+["エレキブル",79,63,"SV9a 079/063"],
+["エンペルト",99,80,"M2 099/080"],
+["エースバーン",116,102,"SV7 116/102"],
+["オリーヴァ",111,98,"SV10 111/098"],
+["オーガポンいしずえのめん",119,101,"SV6 119/101"],
+["オーガポンいどのめん",117,101,"SV6 117/101"],
+["オーガポンかまどのめん",115,101,"SV6 115/101"],
+["カイリキー",72,67,"S10D 072/067"],
+["ガオガエン",85,71,"SV5M 085/071"],
+["ガチグマアカツキ",84,66,"SV5a 084/066"],
+["ガブリアス",76,62,"SV3a 076/062"],
+["ガブリアス&ギラティナ",59,54,"SM10a 059/054"],
+["キュウコン",188,165,"SV2a 188/165"],
+["キュレム",160,86,"SV11B 160/086"],
+["ギャラドス",91,78,"SV1S 091/078"],
+["ケッキング",126,106,"SV8 126/106"],
+["ケルディオ",161,86,"SV11W 161/086"],
+["コオリッポ",121,108,"SV3 121/108"],
+["サザンドラ",124,106,"SV8 124/106"],
+["サザンドラ",163,86,"SV11W 163/086"],
+["シャリタツ",125,106,"SV8 125/106"],
+["シロデスナ",123,106,"SV8 123/106"],
+["ジバコイル",93,78,"SV1V 093/078"],
+["ジャローダ",159,86,"SV11B 159/086"],
+["ジュペッタ",95,78,"SV1V 095/078"],
+["ジラーチ",71,67,"S10D 071/067"],
+["スイクン",68,67,"S7D 068/067"],
+["スコヴィラン",120,106,"SV8 120/106"],
+["セレビィ&フシギバナ",110,95,"SM9 110/095"],
+["チャーレム",120,102,"SV7 120/102"],
+["テツノイバラ",81,66,"SV5a 081/066"],
+["テツノカイナ",79,66,"SV4M 079/066"],
+["デカヌチャン",87,71,"SV2D 087/071"],
+["デデンネ",89,73,"SV1a 089/073"],
+["トゲピー&ピィ&ププリン",218,173,"SM12a 218/173"],
+["ドダイトス",84,71,"SV5K 084/071"],
+["ドラピオン",107,100,"S11 107/100"],
+["ドリュウズ",163,86,"SV11B 163/086"],
+["ナンジャモのハラバリー",114,100,"SV9 114/100"],
+["ハッサム",89,71,"SV5M 089/071"],
+["ハラバリー",86,71,"SV2D 086/071"],
+["ハルクジラ",113,98,"SV10 113/098"],
+["バウッツェル",119,102,"SV7 119/102"],
+["バッフロン",164,86,"SV11W 164/086"],
+["バトルコロシアム",108,80,"M2 108/080"],
+["バンギラス",122,108,"SV3 122/108"],
+["パンプジン",100,83,"M4 100/083"],
+["ヒビキのホウオウ",77,63,"SV9a 077/063"],
+["ピカチュウ&ゼクロム",112,95,"SM9 112/095"],
+["ピジョット",128,108,"SV3 128/108"],
+["フシギバナ",184,165,"SV2a 184/165"],
+["フライゴン",79,64,"SV7a 079/064"],
+["フーディン",190,165,"SV2a 190/165"],
+["フーパ",107,100,"S8 107/100"],
+["ブラックキュレム",77,64,"SV7a 077/064"],
+["ブリジュラス",80,64,"SV7a 080/064"],
+["ブルンゲル",162,86,"SV11W 162/086"],
+["ブロロローム",78,64,"SV6a 078/064"],
+["プリズムタワー",113,83,"M4 113/083"],
+["ヘイラッシャ",78,63,"SV9a 078/063"],
+["ペパーのマフィティフ",81,63,"SV9a 081/063"],
+["ホウオウ",80,68,"S11a 080/068"],
+["ホップのザシアン",118,100,"SV9 118/100"],
+["ボルケニオン",113,100,"SV9 113/100"],
+["ボーマンダ",119,100,"SV9 119/100"],
+["マギアナ",79,68,"S11a 079/068"],
+["マシマシラ",80,64,"SV6a 080/064"],
+["マホイップ",79,76,"S3a 079/076"],
+["マンムー",116,100,"SV9 116/100"],
+["マーシャドー&カイリキー",110,95,"SM10 110/095"],
+["ミミズズ",121,102,"SV7 121/102"],
+["ミライドン",94,78,"SV1V 094/078"],
+["ミロカロス",121,106,"SV8 121/106"],
+["ムウマージ",97,80,"M2 097/080"],
+["メガカエンジシ",97,83,"M4 097/083"],
+["メガゲンガー",240,193,"M2a 240/193"],
+["メガジガルデ",113,80,"M3 113/080"],
+["メガゼラオラ",96,81,"M5 096/081"],
+["メガヘラクロス",93,80,"M2 093/080"],
+["メガヤンマ",76,63,"SV9a 076/063"],
+["メガユキノオー",76,63,"M1S 076/063"],
+["メガライボルト",77,63,"M1S 077/063"],
+["メガラティアス",79,63,"M1S 079/063"],
+["メロエッタ",162,86,"SV11B 162/086"],
+["ヤバソチャ",79,66,"SV5a 079/066"],
+["ユキメノコ",75,62,"SV3a 075/062"],
+["ライチュウ&アローラライチュウ",57,54,"SM10a 057/054"],
+["ラプラス",117,102,"SV7 117/102"],
+["リーリエのピッピ",765,742,"MC 765/742"],
+["ルガルガン",227,150,"SM8b 227/150"],
+["ルギア",109,98,"S12 109/098"],
+["レシラム",160,86,"SV11W 160/086"],
+["レジロック",115,98,"SV10 115/098"],
+["レントラー",118,101,"SV6 118/101"],
+["ロケット団のクロバット",117,98,"SV10 117/098"],
+["ロケット団のニドキング",116,98,"SV10 116/098"],
+["ロケット団のファイヤー",112,98,"SV10 112/098"],
+["ロケット団のペルシアン",118,98,"SV10 118/098"],
+["ロトム",96,80,"M2 096/080"],
+["ワンダーパッチ",104,80,"M3 104/080"],
+["怖いお兄さん",122,100,"SV9 122/100"],
+];
+const IAF_IMG=[
+["オーガポンいしずえのめん",119,101,"https://assets.tcgdex.net/ja/SV/SV6/119/low.webp"],
+["オーガポンいどのめん",117,101,"https://assets.tcgdex.net/ja/SV/SV6/117/low.webp"],
+["オーガポンかまどのめん",115,101,"https://assets.tcgdex.net/ja/SV/SV6/115/low.webp"],
+["ガチグマアカツキ",84,66,"https://assets.tcgdex.net/ja/SV/SV5a/084/low.webp"],
+["アローラナッシー",81,64,"https://assets.tcgdex.net/ja/SV/SV7a/081/low.webp"],
+];
+async function maybeApplyIdentifyAuditFill20261222(){
+ const p=new URLSearchParams(location.search);
+ if(p.get('apply')!==IAF_APPLY_PARAM)return;
+ if(localStorage.getItem('pokeca_apply_'+IAF_APPLY_PARAM))return;
+ applyStatusBox();
+ const R=[];const errs=[];
+ const say=t=>{if(t)R.push(t);setApplyStatus('同定監査の補完を反映中…\n'+R.join('\n')+(errs.length?'\n⚠ エラー:\n'+errs.join('\n'):''),errs.length===0);};
+ const sec=async(name,fn)=>{try{await fn();}catch(e){errs.push(name+': '+(e&&e.message?e.message:String(e)));say('');}};
+ const parse=c=>{const m=String(c||'').match(/(\d{1,3})\s*\/\s*(\d{2,3})/);return m?[parseInt(m[1],10),parseInt(m[2],10)]:null;};
+ const upd=async(row,patch)=>{const r=await sb.from('items').update({...patch,updated_by:user.email}).eq('id',row.id).select();if(r.error)throw new Error('items更新失敗: '+r.error.message);if(r.data&&r.data[0])Object.assign(row,r.data[0]);};
+ const appendNote=(notes,text)=>{const n=String(notes||'');if(n.includes(text))return n;return (n?n+'／':'')+text;};
+ const findMap=(map,nm,np)=>map.filter(e=>e[0]===nm&&e[1]===np[0]&&e[2]===np[1]);
+ try{
+  const salesTotal0=sales.reduce((s,x)=>s+(+x.amount||0),0);
+  const expTotal0=sales.filter(isExpense).reduce((s,x)=>s+(+x.amount||0),0);
+  const salesCount0=sales.length;
+  const itemsCount0=items.length;
+  say('修正前の確認: 在庫 '+itemsCount0+'件 / sales 合計 '+salesTotal0.toLocaleString()+'円 / 出費 '+expTotal0.toLocaleString()+'円 / sales '+salesCount0+'件（金額・件数は変更しません）');
+  let codeFixed=0,imgFixed=0;
+  const leftCode=[],leftSet=[],leftImg=[];
+  await sec('型番セット補完',async()=>{
+   for(const it of items){
+    const np=parse(it.code);
+    if(!np){leftCode.push(it.name+'（在庫'+it.quantity+'）');continue;}
+    if(codeSetOf(it.code)===''){
+     const hits=[...new Set(findMap(IAF_SETFIX,normCardName(it.name),np).map(e=>e[3]))];
+     if(hits.length===1){
+      await upd(it,{code:hits[0],notes:appendNote(it.notes,'型番を '+hits[0]+' に補完（同定監査・TCGdex等で照合） '+IAF_MARKER)});
+      codeFixed++;say(it.name+': 型番 '+it.code+' → '+hits[0]+'（セット記号を補完）');
+     }else{
+      leftSet.push(it.name+'（型番: '+(it.code||'なし')+'）');
+     }
+    }
+   }
+  });
+  await sec('画像補完',async()=>{
+   for(const it of items){
+    if(it.image_url)continue;
+    const np=parse(it.code);
+    if(np){
+     const hits=[...new Set(findMap(IAF_IMG,normCardName(it.name),np).map(e=>e[3]))];
+     if(hits.length===1){
+      await upd(it,{image_url:hits[0],notes:appendNote(it.notes,'画像を設定（同定監査・TCGdex検証済み） '+IAF_MARKER)});
+      imgFixed++;say(it.name+': 画像を設定（'+(it.code||'型番なし')+'）');
+      continue;
+     }
+    }
+    leftImg.push(it.name+'（型番: '+(it.code||'なし')+'／在庫'+it.quantity+'）');
+   }
+  });
+  say('補完結果: 型番（セット記号）'+codeFixed+'件 ／ 画像 '+imgFixed+'件');
+  if(leftCode.length)say('【残件・型番なし】'+leftCode.length+'件: '+leftCode.join(' ／ '));
+  if(leftSet.length)say('【残件・セット未確定】'+leftSet.length+'件: '+leftSet.join(' ／ '));
+  if(leftImg.length)say('【残件・画像なし】'+leftImg.length+'件: '+leftImg.join(' ／ '));
+  const salesTotal1=sales.reduce((s,x)=>s+(+x.amount||0),0);
+  const expTotal1=sales.filter(isExpense).reduce((s,x)=>s+(+x.amount||0),0);
+  say('検算: sales 合計 '+salesTotal0.toLocaleString()+'円 → '+salesTotal1.toLocaleString()+'円 / 出費 '+expTotal0.toLocaleString()+'円 → '+expTotal1.toLocaleString()+'円 / sales件数 '+salesCount0+' → '+sales.length+' / 在庫件数 '+itemsCount0+' → '+items.length+'（一致が必須）');
+  if(salesTotal1!==salesTotal0||expTotal1!==expTotal0||sales.length!==salesCount0||items.length!==itemsCount0)errs.push('金額・件数の検算が一致しません');
+  await log('同定監査apply 2026-12-22',('型番セット補完 '+codeFixed+'件 ／ 画像補完 '+imgFixed+'件 ／ 残件 型番なし'+leftCode.length+'・セット未確定'+leftSet.length+'・画像なし'+leftImg.length).slice(0,1800));
+  if(errs.length===0){
+   localStorage.setItem('pokeca_apply_'+IAF_APPLY_PARAM,'done');
+   history.replaceState(null,'',location.pathname+location.hash);
+   await load();
+   setApplyStatus('同定監査の補完が完了しました。\n'+R.join('\n'),true);
+  }else{
+   setApplyStatus('同定監査の補完でエラーがありました。同じURLをもう一度開くと不足分だけ再試行します。\n'+R.join('\n')+'\n⚠ '+errs.join('\n'),false);
+  }
+ }catch(err){
+  setApplyStatus('同定監査の補完に失敗しました。\n'+(err&&err.message?err.message:String(err))+'\n同じURLをもう一度開くと、不足分だけ再試行します。',false);
  }
 }
 
