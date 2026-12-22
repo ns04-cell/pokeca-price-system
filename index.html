@@ -472,6 +472,7 @@ async function load(){resultCount&&(resultCount.textContent='読み込み中…'
  maybeApplyAkibaShinjukuExpense();
  maybeApplySnkrdunkSale20261222();
  maybeApplyCardwingsSale20261222();
+ maybeApplyAkibaFix20261222();
 }
 function shopRange(it){
  const ps=storePrices.filter(p=>p.item_id===it.id&&p.buy_price!=null).map(p=>p.buy_price);
@@ -490,11 +491,12 @@ function shopTxtOf(si){return si.mx==null?'未取得':(si.mn!=null&&si.mn!==si.m
 function fmtDate(d){if(!d)return'';const m=String(d).match(/^(\d{4})-(\d{2})-(\d{2})/);return m?+m[2]+'/'+ +m[3]:String(d);}
 function cleanSource(src){return String(src||'').replace(/[^\s/／]*\.(md|csv|json|txt|html)/gi,'').replace(/\s*[/／]\s*$/,'').replace(/^\s*[/／]\s*/,'').trim();}
 function appraisalsForItem(it){
- const sName=it.name||'';const sCode=codeKeyOf(it.code||'');
+ const sName=it.name||'';const sCode=it.code||'';
+ const itRar=rarityOfName(sName)||(RARITY_GUARD.has(itemRarity(it))?itemRarity(it):'');
  const byStore=new Map();
  const add=(store,date,price)=>{if(!store||!(+price>0))return;const r=byStore.get(store)||{store,date:'',prices:new Set()};r.prices.add(+price);if(date&&(!r.date||String(date)>r.date))r.date=String(date);byStore.set(store,r);};
- storePrices.forEach(p=>{if(!/\[査定20\d{6}-/.test(String(p.source||'')))return;const bn=buyName(p);const hit=(p.item_id&&p.item_id===it.id)||cardMatch(bn,codeKeyOf(bn)||codeKeyOf(p.source||''),sName,sCode);if(hit)add(p.store_name,p.checked_at,p.buy_price);});
- APPRAISAL_EXTRA.forEach(r=>{if(cardMatch(r[2],r[3],sName,sCode))add(r[0],r[1],r[4]);});
+ storePrices.forEach(p=>{if(!/\[査定20\d{6}-/.test(String(p.source||'')))return;const bn=buyName(p);const hit=(p.item_id&&p.item_id===it.id)||cardMatch(bn,bn+' '+(p.source||''),sName,sCode,rarityOfName(bn),itRar);if(hit)add(p.store_name,p.checked_at,p.buy_price);});
+ APPRAISAL_EXTRA.forEach(r=>{if(cardMatch(r[2],r[2]+' '+(r[3]||''),sName,sCode,rarityOfName(r[2]),itRar))add(r[0],r[1],r[4]);});
  const rows=[];
  byStore.forEach(r=>{[...r.prices].sort((a,b)=>b-a).forEach(price=>rows.push({store:r.store,date:r.date,price}));});
  return rows.sort((a,b)=>b.price-a.price);
@@ -744,22 +746,48 @@ function groupVisits(rows){
 
 // ===== 第2次ブラッシュアップ 2026-12-20：査定比較・写真・行ったお店・動線 =====
 // 記録ファイルから抽出した他店の実査定（表示専用）。[店名, 日付, カード名, 型番, 単価]
-const APPRAISAL_EXTRA=[["バトロコ吉祥寺","2026-12-19","ルチアのアピール SAR","091/064",14000],["バトロコ吉祥寺","2026-12-19","ミミッキュV CSR","233/184",5500],["バトロコ吉祥寺","2026-12-19","ラティアスex SAR","087/064",16000],["バトロコ吉祥寺","2026-12-19","ロケット団のファイヤーex SAR","124/098",13000],["バトロコ吉祥寺","2026-12-19","メガジガルデex SAR","113/080",1700],["バトロコ吉祥寺","2026-12-19","Nの筋書き SAR","173/086",4000],["バトロコ吉祥寺","2026-12-19","ヒビキの冒険 SAR","089/063",4000],["バトロコ吉祥寺","2026-12-19","ナンジャモ SR","091/071",3300],["バトロコ吉祥寺","2026-12-19","アセロラの予感 SR","255/184",3700],["バトロコ吉祥寺","2026-12-19","化石研究員 SR","101/096",2500],["バトロコ吉祥寺","2026-12-19","セレビィ&フシギバナGX HR","110/095",3000],["バトロコ吉祥寺","2026-12-19","ヒビキの冒険 SAR","089/063",3000],["バトロコ吉祥寺","2026-12-19","シロナの覇気 SAR","239/172",2300],["バトロコ吉祥寺","2026-12-19","マツバの確信 SAR","097/071",3800],["バトロコ吉祥寺","2026-12-19","シャワーズex SAR","205/187",3500],["バトロコ吉祥寺","2026-12-19","ゲッコウガex SAR","090/066",15000],["バトロコ吉祥寺","2026-12-19","リーリエのピッピex SAR","126/100",9000],["バトロコ吉祥寺","2026-12-19","メガガルーラex SAR","089/063",1700],["バトロコ吉祥寺","2026-12-19","リーリエのピッピex（SAR仕様） SAR仕様","765/742",17000],["バトロコ吉祥寺","2026-12-19","リザードンex SAR","201/165",30000],["バトロコ吉祥寺","2026-12-19","フシギバナex SAR","200/165",8000],["バトロコ吉祥寺","2026-12-19","メガゲンガーex SAR","240/193",17000],["バトロコ吉祥寺","2026-12-19","ゲンガー&ミミッキュGX SR","102/095",20000],["バトロコ吉祥寺","2026-12-19","セレビィ&フシギバナGX SR","096/095",1300],["バトロコ吉祥寺","2026-12-19","メガヤミラミ&バンギラスGX SR","102/094",20000],["バトロコ吉祥寺","2026-12-19","マーシャドー&カイリキーGX SR［SA］","101/095",10000],["バトロコ吉祥寺","2026-12-19","トゲピー&ピィ&ププリンGX SR","186/173",30000],["バトロコ吉祥寺","2026-12-19","コイキング&ホエルオーGX SR［SA］","099/095",70000],["バトロコ吉祥寺","2026-12-19","シロナ&カトレア SR","106/095",7500],["バトロコ吉祥寺","2026-12-19","ピカチュウ&ゼクロムGX HR","112/095",7500],["バトロコ吉祥寺","2026-12-19","ベルのまごころ SAR","097/071",2000],["バトロコ吉祥寺","2026-12-19","エリカの招待 SAR","206/165",3000],["バトロコ吉祥寺","2026-12-19","デデンネGX SR［SA］","175/173",8000],["バトロコ吉祥寺","2026-12-19","ミュウex UR","208/165",3000],["バトロコ吉祥寺","2026-12-19","トゲピー&ピィ&ププリンGX HR","218/173",6000],["バトロコ吉祥寺","2026-12-19","マーシャドー&カイリキーGX HR","110/095",1500],["バトロコ吉祥寺","2026-12-19","タロ SAR","131/102",1500],["バトロコ吉祥寺","2026-12-19","リーフィアVSTAR SAR","210/172",2000],["バトロコ吉祥寺","2026-12-19","ガブリアス&ギラティナGX SR","059/054",1800],["バトロコ吉祥寺","2026-12-19","エーフィ&デオキシスGX SR","176/173",2500],["バトロコ吉祥寺","2026-12-19","ライチュウ&アローラライチュウGX SR","057/054",30000],["バトロコ吉祥寺","2026-12-19","ミミッキュ CHR","058/049",2200],["バトロコ吉祥寺","2026-12-19","ワンダーパッチ SR","104/080",150],["100万ボルト吉祥寺","2026-12-18","ミミッキュV CSR","233/184",3500],["100万ボルト吉祥寺","2026-12-18","ラティアスex SAR","087/064",16000],["100万ボルト吉祥寺","2026-12-18","メガジガルデex SAR","113/080",1200],["遊々亭","2026-12-16","ヒビキの冒険 SAR","089/063",4200],["カードキングダム渋谷","2026-12-17","マツバの確信 SAR","097/071",2500],["100万ボルト吉祥寺","2026-12-18","ゲッコウガex SAR","090/066",11000],["カードキングダム渋谷","2026-12-17","ゲッコウガex SAR","090/066",9000],["カードキングダム渋谷","2026-12-17","リーリエのピッピex SAR","126/100",10000],["100万ボルト吉祥寺","2026-12-18","リーリエのピッピex SAR","126/100",6000],["カードキングダム渋谷","2026-12-17","リーリエのピッピex（SAR仕様） SAR仕様","765/742",9000],["100万ボルト吉祥寺","2026-12-18","リザードンex SAR","201/165",32000],["カードキングダム渋谷","2026-12-17","リザードンex SAR","201/165",15000],["100万ボルト吉祥寺","2026-12-18","フシギバナex SAR","200/165",6400],["100万ボルト吉祥寺","2026-12-18","メガゲンガーex SAR","240/193",17000],["カードキングダム渋谷","2026-12-17","メガゲンガーex SAR","240/193",14000],["カードキングダム渋谷","2026-12-17","メガゲンガーex SAR","240/193",10000],["100万ボルト吉祥寺","2026-12-18","ゲンガー&ミミッキュGX SR","102/095",25000],["カードキングダム渋谷","2026-12-17","ゲンガー&ミミッキュGX SR","102/095",13000],["100万ボルト吉祥寺","2026-12-18","メガヤミラミ&バンギラスGX SR","102/094",11000],["100万ボルト吉祥寺","2026-12-18","マーシャドー&カイリキーGX SR［SA］","101/095",7800],["100万ボルト吉祥寺","2026-12-18","コイキング&ホエルオーGX SR［SA］","099/095",70000],["100万ボルト吉祥寺","2026-12-18","トゲピー&ピィ&ププリンGX HR","218/173",4000],["Japan TCG Center吉祥寺","2026-12-18","ラティアスex SAR","",10000],["100万ボルト吉祥寺","2026-12-18","ラティアスex SAR","",16000],["カードキングダム渋谷","2026-12-17","ラティアスex SAR","",15000],["Japan TCG Center吉祥寺","2026-12-18","ヒビキの冒険 SR","089/063",2500],["Japan TCG Center吉祥寺","2026-12-18","ミミッキュV CSR","",3100],["100万ボルト吉祥寺","2026-12-18","ミミッキュV CSR","",3500],["Japan TCG Center吉祥寺","2026-12-18","アセロラの予感 SR","",1700],["Japan TCG Center吉祥寺","2026-12-18","ワンダーパッチ SR","",100],["Japan TCG Center吉祥寺","2026-12-18","セレビィ&フシギバナGX HR","",2590],["Japan TCG Center吉祥寺","2026-12-18","シャワーズex SAR","",2100],["Japan TCG Center吉祥寺","2026-12-18","ロケット団のファイヤーex SAR","",5600],["Japan TCG Center吉祥寺","2026-12-18","メガゲンガーex SAR","",11900],["カードキングダム渋谷","2026-12-17","メガゲンガーex SAR","",14000],["カードキングダム渋谷","2026-12-17","メガゲンガーex SAR","",10000],["Japan TCG Center吉祥寺","2026-12-18","ゲッコウガex SAR","",10500],["100万ボルト吉祥寺","2026-12-18","ゲッコウガex SAR","",11000],["カードキングダム渋谷","2026-12-17","ゲッコウガex SAR","",9000],["Japan TCG Center吉祥寺","2026-12-18","メガジガルデex SAR","",840],["100万ボルト吉祥寺","2026-12-18","メガジガルデex SAR","",1200],["Japan TCG Center吉祥寺","2026-12-18","メガガルーラex SAR","",980],["Japan TCG Center吉祥寺","2026-12-18","リーリエのピッピex SR","126/100",6300],["カードキングダム渋谷","2026-12-17","リーリエのピッピex SR","126/100",10000],["100万ボルト吉祥寺","2026-12-18","リーリエのピッピex SR","126/100",6000],["Japan TCG Center吉祥寺","2026-12-18","ルチアのアピール SR","",5250],["Japan TCG Center吉祥寺","2026-12-18","Nの筋書き SR","173/086",1750],["Japan TCG Center吉祥寺","2026-12-18","シロナの覇気 SR","239/172",1330],["Japan TCG Center吉祥寺","2026-12-18","ヒビキの冒険 SR","",1750],["Japan TCG Center吉祥寺","2026-12-18","ナンジャモ SR","",1050],["Japan TCG Center吉祥寺","2026-12-18","マーシャドー&カイリキーGX SR","",6650],["100万ボルト吉祥寺","2026-12-18","マーシャドー&カイリキーGX SR","",7800],["Japan TCG Center吉祥寺","2026-12-18","コイキング&ホエルオーGX SR","",42000],["100万ボルト吉祥寺","2026-12-18","コイキング&ホエルオーGX SR","",70000],["Japan TCG Center吉祥寺","2026-12-18","ミミッキュV CSR","",2170],["Japan TCG Center吉祥寺","2026-12-18","リーリエのピッピex","765/742",9100],["カードキングダム渋谷","2026-12-17","リーリエのピッピex","765/742",9000],["Japan TCG Center吉祥寺","2026-12-18","化石研究員 SR","",3290],["Japan TCG Center吉祥寺","2026-12-18","ピカチュウ&ゼクロムGX HR","",9500],["100万ボルト吉祥寺","2026-12-18","ピカチュウ&ゼクロムGX HR","",25000],["カードキングダム渋谷","2026-12-17","ピカチュウ&ゼクロムGX HR","",20000],["Japan TCG Center吉祥寺","2026-12-18","キャンデラ HR","",50],["Japan TCG Center吉祥寺","2026-12-18","ワタル HR","",100],["Japan TCG Center吉祥寺","2026-12-18","トゲピー&ピィ&ププリンGX HR","",3500],["100万ボルト吉祥寺","2026-12-18","トゲピー&ピィ&ププリンGX HR","",4000],["Japan TCG Center吉祥寺","2026-12-18","リザードンex SAR","",13500],["100万ボルト吉祥寺","2026-12-18","リザードンex SAR","",32000],["カードキングダム渋谷","2026-12-17","リザードンex SAR","",15000],["Japan TCG Center吉祥寺","2026-12-18","フシギバナex SAR","",4000],["100万ボルト吉祥寺","2026-12-18","フシギバナex SAR","",6400],["Japan TCG Center吉祥寺","2026-12-18","エリカの招待 SAR","",1600],["Japan TCG Center吉祥寺","2026-12-18","ベルのまごころ SR","",900],["Japan TCG Center吉祥寺","2026-12-18","ヒビキの冒険 SR","",1250],["Japan TCG Center吉祥寺","2026-12-18","エーフィ&デオキシスGX SR","",2250],["Japan TCG Center吉祥寺","2026-12-18","デデンネGX SR","",4500],["Japan TCG Center吉祥寺","2026-12-18","ゲンガー&ミミッキュGX SR","",9000],["カードキングダム渋谷","2026-12-17","ゲンガー&ミミッキュGX SR","",13000],["Japan TCG Center吉祥寺","2026-12-18","ミュウex UR","",1050],["100万ボルト吉祥寺","2026-12-18","ミュウex UR","",4500],["Japan TCG Center吉祥寺","2026-12-18","メガヤミラミ&バンギラスGX SR","",5100],["100万ボルト吉祥寺","2026-12-18","メガヤミラミ&バンギラスGX SR","",11000],["Japan TCG Center吉祥寺","2026-12-18","ライチュウ&アローラライチュウGX SR","",13500],["カードキングダム渋谷","2026-12-17","ライチュウ&アローラライチュウGX SR","",25000],["Japan TCG Center吉祥寺","2026-12-18","セレビィ&フシギバナGX SR","",750],["Japan TCG Center吉祥寺","2026-12-18","トゲピー&ピィ&ププリンGX SR","",9900],["Japan TCG Center吉祥寺","2026-12-18","マツバの確信 SAR","",300],["カードキングダム渋谷","2026-12-17","マツバの確信 SAR","",2500],["Japan TCG Center吉祥寺","2026-12-18","シロナ&カトレア SR","",600],["Japan TCG Center吉祥寺","2026-12-18","ガブリアス&ギラティナGX SR","",300],["アメニティードリーム吉祥寺","2026-12-18","マツバの確信 SAR","097/071",1800],["アメニティードリーム吉祥寺","2026-12-18","メガゲンガーex SAR","240/193",15000],["アメニティードリーム吉祥寺","2026-12-18","フシギバナex SAR","200/165",5500],["アメニティードリーム吉祥寺","2026-12-18","ワンダーパッチ SR","104/080",250],["100万ボルト吉祥寺","2026-12-18","ピカチュウ&ゼクロムGX HR","112/095",25000],["100万ボルト吉祥寺","2026-12-18","シャワーズex SAR","205/187",4000],["100万ボルト吉祥寺","2026-12-18","コイキング&ホエルオーGX SR","099/095",70000],["100万ボルト吉祥寺","2026-12-18","ミュウex UR","208/165",4500],["100万ボルト吉祥寺","2026-12-18","リーリエのピッピex MC","765/742",13000],["100万ボルト吉祥寺","2026-12-18","ゲンガーex SAR","248/193",15300],["100万ボルト吉祥寺","2026-12-18","マーシャドー&カイリキーGX SR","101/095",7800],["ポケチョップ立川","2026-12-20","ハドウシーカー BOX","",6000],["ポケチョップ立川","2026-12-20","ヒビキの冒険 SAR","089/063",2800],["ポケチョップ立川","2026-12-20","メガガルーラex SAR","089/063",1500],["ポケチョップ立川","2026-12-20","化石研究員 SR","101/096",3000],["ポケチョップ立川","2026-12-20","リーリエのピッピex SAR仕様","765/742",17000],["ポケチョップ立川","2026-12-20","ピカチュウ&ゼクロムGX HR","112/095",25000]];
+const APPRAISAL_EXTRA=[["バトロコ吉祥寺","2026-12-19","ルチアのアピール SAR","091/064",14000],["バトロコ吉祥寺","2026-12-19","ミミッキュV CSR","233/184",5500],["バトロコ吉祥寺","2026-12-19","ラティアスex SAR","087/064",16000],["バトロコ吉祥寺","2026-12-19","ロケット団のファイヤーex SAR","124/098",13000],["バトロコ吉祥寺","2026-12-19","メガジガルデex SAR","113/080",1700],["バトロコ吉祥寺","2026-12-19","Nの筋書き SAR","173/086",4000],["バトロコ吉祥寺","2026-12-19","ヒビキの冒険 SAR","089/063",4000],["バトロコ吉祥寺","2026-12-19","ナンジャモ SR","091/071",3300],["バトロコ吉祥寺","2026-12-19","アセロラの予感 SR","255/184",3700],["バトロコ吉祥寺","2026-12-19","化石研究員 SR","101/096",2500],["バトロコ吉祥寺","2026-12-19","セレビィ&フシギバナGX HR","110/095",3000],["バトロコ吉祥寺","2026-12-19","ヒビキの冒険 SAR","089/063",3000],["バトロコ吉祥寺","2026-12-19","シロナの覇気 SAR","239/172",2300],["バトロコ吉祥寺","2026-12-19","マツバの確信 SAR","097/071",3800],["バトロコ吉祥寺","2026-12-19","シャワーズex SAR","205/187",3500],["バトロコ吉祥寺","2026-12-19","ゲッコウガex SAR","090/066",15000],["バトロコ吉祥寺","2026-12-19","リーリエのピッピex SAR","126/100",9000],["バトロコ吉祥寺","2026-12-19","メガガルーラex SAR","089/063",1700],["バトロコ吉祥寺","2026-12-19","リーリエのピッピex（SAR仕様） SAR仕様","765/742",17000],["バトロコ吉祥寺","2026-12-19","リザードンex SAR","201/165",30000],["バトロコ吉祥寺","2026-12-19","フシギバナex SAR","200/165",8000],["バトロコ吉祥寺","2026-12-19","メガゲンガーex SAR","240/193",17000],["バトロコ吉祥寺","2026-12-19","ゲンガー&ミミッキュGX SR","102/095",20000],["バトロコ吉祥寺","2026-12-19","セレビィ&フシギバナGX SR","096/095",1300],["バトロコ吉祥寺","2026-12-19","メガヤミラミ&バンギラスGX SR","102/094",20000],["バトロコ吉祥寺","2026-12-19","マーシャドー&カイリキーGX SR［SA］","101/095",10000],["バトロコ吉祥寺","2026-12-19","トゲピー&ピィ&ププリンGX SR","186/173",30000],["バトロコ吉祥寺","2026-12-19","コイキング&ホエルオーGX SR［SA］","099/095",70000],["バトロコ吉祥寺","2026-12-19","シロナ&カトレア SR","106/095",7500],["バトロコ吉祥寺","2026-12-19","ピカチュウ&ゼクロムGX HR","112/095",7500],["バトロコ吉祥寺","2026-12-19","ベルのまごころ SAR","097/071",2000],["バトロコ吉祥寺","2026-12-19","エリカの招待 SAR","206/165",3000],["バトロコ吉祥寺","2026-12-19","デデンネGX SR［SA］","175/173",8000],["バトロコ吉祥寺","2026-12-19","ミュウex UR","208/165",3000],["バトロコ吉祥寺","2026-12-19","トゲピー&ピィ&ププリンGX HR","218/173",6000],["バトロコ吉祥寺","2026-12-19","マーシャドー&カイリキーGX HR","110/095",1500],["バトロコ吉祥寺","2026-12-19","タロ SAR","131/102",1500],["バトロコ吉祥寺","2026-12-19","リーフィアVSTAR SAR","210/172",2000],["バトロコ吉祥寺","2026-12-19","ガブリアス&ギラティナGX SR","059/054",1800],["バトロコ吉祥寺","2026-12-19","エーフィ&デオキシスGX SR","176/173",2500],["バトロコ吉祥寺","2026-12-19","ライチュウ&アローラライチュウGX SR","057/054",30000],["バトロコ吉祥寺","2026-12-19","ミミッキュ CHR","058/049",2200],["バトロコ吉祥寺","2026-12-19","ワンダーパッチ SR","104/080",150],["100万ボルト吉祥寺","2026-12-18","ミミッキュV CSR","233/184",3500],["100万ボルト吉祥寺","2026-12-18","ラティアスex SAR","087/064",16000],["100万ボルト吉祥寺","2026-12-18","メガジガルデex SAR","113/080",1200],["遊々亭","2026-12-16","ヒビキの冒険 SAR","089/063",4200],["カードキングダム渋谷","2026-12-17","マツバの確信 SAR","097/071",2500],["100万ボルト吉祥寺","2026-12-18","ゲッコウガex SAR","090/066",11000],["カードキングダム渋谷","2026-12-17","ゲッコウガex SAR","090/066",9000],["カードキングダム渋谷","2026-12-17","リーリエのピッピex SAR","126/100",10000],["100万ボルト吉祥寺","2026-12-18","リーリエのピッピex SAR","126/100",6000],["カードキングダム渋谷","2026-12-17","リーリエのピッピex（SAR仕様） SAR仕様","765/742",9000],["100万ボルト吉祥寺","2026-12-18","リザードンex SAR","201/165",32000],["カードキングダム渋谷","2026-12-17","リザードンex SAR","201/165",15000],["100万ボルト吉祥寺","2026-12-18","フシギバナex SAR","200/165",6400],["100万ボルト吉祥寺","2026-12-18","メガゲンガーex SAR","240/193",17000],["カードキングダム渋谷","2026-12-17","メガゲンガーex SAR","240/193",14000],["カードキングダム渋谷","2026-12-17","メガゲンガーex SAR","240/193",10000],["100万ボルト吉祥寺","2026-12-18","ゲンガー&ミミッキュGX SR","102/095",25000],["カードキングダム渋谷","2026-12-17","ゲンガー&ミミッキュGX SR","102/095",13000],["100万ボルト吉祥寺","2026-12-18","メガヤミラミ&バンギラスGX SR","102/094",11000],["100万ボルト吉祥寺","2026-12-18","マーシャドー&カイリキーGX SR［SA］","101/095",7800],["100万ボルト吉祥寺","2026-12-18","コイキング&ホエルオーGX SR［SA］","099/095",70000],["100万ボルト吉祥寺","2026-12-18","トゲピー&ピィ&ププリンGX HR","218/173",4000],["Japan TCG Center吉祥寺","2026-12-18","ラティアスex SAR","",10000],["カードキングダム渋谷","2026-12-17","ラティアスex SAR","",15000],["Japan TCG Center吉祥寺","2026-12-18","ヒビキの冒険 SR","089/063",2500],["Japan TCG Center吉祥寺","2026-12-18","ミミッキュV CSR","",3100],["Japan TCG Center吉祥寺","2026-12-18","アセロラの予感 SR","",1700],["Japan TCG Center吉祥寺","2026-12-18","ワンダーパッチ SR","",100],["Japan TCG Center吉祥寺","2026-12-18","セレビィ&フシギバナGX HR","",2590],["Japan TCG Center吉祥寺","2026-12-18","シャワーズex SAR","",2100],["Japan TCG Center吉祥寺","2026-12-18","ロケット団のファイヤーex SAR","",5600],["Japan TCG Center吉祥寺","2026-12-18","メガゲンガーex SAR","",11900],["Japan TCG Center吉祥寺","2026-12-18","ゲッコウガex SAR","",10500],["Japan TCG Center吉祥寺","2026-12-18","メガジガルデex SAR","",840],["Japan TCG Center吉祥寺","2026-12-18","メガガルーラex SAR","",980],["Japan TCG Center吉祥寺","2026-12-18","リーリエのピッピex SR","126/100",6300],["カードキングダム渋谷","2026-12-17","リーリエのピッピex SR","126/100",10000],["100万ボルト吉祥寺","2026-12-18","リーリエのピッピex SR","126/100",6000],["Japan TCG Center吉祥寺","2026-12-18","ルチアのアピール SR","",5250],["Japan TCG Center吉祥寺","2026-12-18","Nの筋書き SR","173/086",1750],["Japan TCG Center吉祥寺","2026-12-18","シロナの覇気 SR","239/172",1330],["Japan TCG Center吉祥寺","2026-12-18","ヒビキの冒険 SR","",1750],["Japan TCG Center吉祥寺","2026-12-18","ナンジャモ SR","",1050],["Japan TCG Center吉祥寺","2026-12-18","マーシャドー&カイリキーGX SR","",6650],["Japan TCG Center吉祥寺","2026-12-18","コイキング&ホエルオーGX SR","",42000],["Japan TCG Center吉祥寺","2026-12-18","ミミッキュV CSR","",2170],["Japan TCG Center吉祥寺","2026-12-18","リーリエのピッピex","765/742",9100],["カードキングダム渋谷","2026-12-17","リーリエのピッピex","765/742",9000],["Japan TCG Center吉祥寺","2026-12-18","化石研究員 SR","",3290],["Japan TCG Center吉祥寺","2026-12-18","ピカチュウ&ゼクロムGX HR","",9500],["カードキングダム渋谷","2026-12-17","ピカチュウ&ゼクロムGX HR","",20000],["Japan TCG Center吉祥寺","2026-12-18","キャンデラ HR","",50],["Japan TCG Center吉祥寺","2026-12-18","ワタル HR","",100],["Japan TCG Center吉祥寺","2026-12-18","トゲピー&ピィ&ププリンGX HR","",3500],["Japan TCG Center吉祥寺","2026-12-18","リザードンex SAR","",13500],["Japan TCG Center吉祥寺","2026-12-18","フシギバナex SAR","",4000],["Japan TCG Center吉祥寺","2026-12-18","エリカの招待 SAR","",1600],["Japan TCG Center吉祥寺","2026-12-18","ベルのまごころ SR","",900],["Japan TCG Center吉祥寺","2026-12-18","ヒビキの冒険 SR","",1250],["Japan TCG Center吉祥寺","2026-12-18","エーフィ&デオキシスGX SR","",2250],["Japan TCG Center吉祥寺","2026-12-18","デデンネGX SR","",4500],["Japan TCG Center吉祥寺","2026-12-18","ゲンガー&ミミッキュGX SR","",9000],["Japan TCG Center吉祥寺","2026-12-18","ミュウex UR","",1050],["Japan TCG Center吉祥寺","2026-12-18","メガヤミラミ&バンギラスGX SR","",5100],["Japan TCG Center吉祥寺","2026-12-18","ライチュウ&アローラライチュウGX SR","",13500],["カードキングダム渋谷","2026-12-17","ライチュウ&アローラライチュウGX SR","",25000],["Japan TCG Center吉祥寺","2026-12-18","セレビィ&フシギバナGX SR","",750],["Japan TCG Center吉祥寺","2026-12-18","トゲピー&ピィ&ププリンGX SR","",9900],["Japan TCG Center吉祥寺","2026-12-18","マツバの確信 SAR","",300],["Japan TCG Center吉祥寺","2026-12-18","シロナ&カトレア SR","",600],["Japan TCG Center吉祥寺","2026-12-18","ガブリアス&ギラティナGX SR","",300],["アメニティードリーム吉祥寺","2026-12-18","マツバの確信 SAR","097/071",1800],["アメニティードリーム吉祥寺","2026-12-18","メガゲンガーex SAR","240/193",15000],["アメニティードリーム吉祥寺","2026-12-18","フシギバナex SAR","200/165",5500],["アメニティードリーム吉祥寺","2026-12-18","ワンダーパッチ SR","104/080",250],["100万ボルト吉祥寺","2026-12-18","ピカチュウ&ゼクロムGX HR","112/095",25000],["100万ボルト吉祥寺","2026-12-18","シャワーズex SAR","205/187",4000],["100万ボルト吉祥寺","2026-12-18","コイキング&ホエルオーGX SR","099/095",70000],["100万ボルト吉祥寺","2026-12-18","ミュウex UR","208/165",4500],["100万ボルト吉祥寺","2026-12-18","リーリエのピッピex MC","765/742",13000],["100万ボルト吉祥寺","2026-12-18","ゲンガーex SAR","248/193",15300],["100万ボルト吉祥寺","2026-12-18","マーシャドー&カイリキーGX SR","101/095",7800],["ポケチョップ立川","2026-12-20","ハドウシーカー BOX","",6000],["ポケチョップ立川","2026-12-20","ヒビキの冒険 SAR","089/063",2800],["ポケチョップ立川","2026-12-20","メガガルーラex SAR","089/063",1500],["ポケチョップ立川","2026-12-20","化石研究員 SR","101/096",3000],["ポケチョップ立川","2026-12-20","リーリエのピッピex SAR仕様","765/742",17000],["ポケチョップ立川","2026-12-20","ピカチュウ&ゼクロムGX HR","112/095",25000]];
 let salesStoreFilter='',salesCatBtn='',salesCardFilter='',salesSortMode='new';
 const NO_SALE_VISITS=[{name:'フルコンプ渋谷東口',area:'渋谷',date:'2026-12-17',note:'査定だけ（傷ありで売れなかった）'},{name:'Japan TCG Center吉祥寺',area:'吉祥寺',date:'2026-12-18',note:'見積だけ（全部持ち帰り）'},{name:'アメニティードリーム吉祥寺',area:'吉祥寺',date:'2026-12-18',note:'査定だけ（一部のカードのみ査定）'}];
 function normCardName(s){return String(s||'').toLowerCase().replace(/vmax/g,'\u0001').replace(/vstar/g,'\u0002').replace(/[\s　]/g,'').replace(/[（(][^）)]*[）)]/g,'').replace(/［[^］]*］/g,'').replace(/\[[^\]]*\]/g,'').replace(/(sar仕様|sar|sr|hr|ur|ar|csr|chr|ma|gx|ex|v)+$/,'').replace(/\u0001/g,'vmax').replace(/\u0002/g,'vstar');}
 function codeKeyOf(s){const m=String(s||'').match(/(\d{3})\/(\d{2,3})/);return m?m[1]+'/'+m[2]:'';}
-function saleItemOf(x){return items.find(i=>i.id===x.item_id)||items.find(i=>i.name===x.item_name)||null;}
+function codeSetOf(s){const m=String(s||'').match(/([A-Za-z]{1,5}\d{0,2}[a-z]?)\s+\d{3}\s*\//);return m?m[1].toUpperCase():'';}
+function rarityOfName(s){const t=String(s||'');if(/SAR/.test(t))return 'SAR';if(/CSR/.test(t))return 'CSR';if(/CHR/.test(t))return 'CHR';if(/SSR/.test(t))return 'SSR';if(/BWR/.test(t))return 'BWR';if(/HR/.test(t))return 'HR';if(/UR/.test(t))return 'UR';if(/SR/.test(t))return 'SR';if(/AR/.test(t))return 'AR';return '';}
+const RARITY_GUARD=new Set(['SAR','SR','HR','UR','AR']);
+function saleItemOf(x){
+ if(x.item_id){const byId=items.find(i=>i.id===x.item_id);if(byId)return byId;}
+ const exact=items.find(i=>i.name===x.item_name);if(exact)return exact;
+ const code=codeKeyOf(x.notes||'')||codeKeyOf(x.item_name||'');
+ const cands=items.filter(i=>normCardName(i.name)===normCardName(x.item_name||''));
+ if(code){const hit=cands.find(i=>codeKeyOf(i.code||'')===code);if(hit)return hit;}
+ return cands.length===1?cands[0]:null;
+}
 function saleCodeOf(x){const it=saleItemOf(x);return codeKeyOf((it&&it.code)||'')||codeKeyOf(x.notes||'')||codeKeyOf(x.item_name||'');}
-function cardMatch(aName,aCode,bName,bCode){const an=normCardName(aName),bn=normCardName(bName);if(!an||!bn)return false;if(aCode&&bCode)return aCode===bCode&&(an===bn||an.includes(bn)||bn.includes(an));return an===bn;}
+function classOfName(s){const t=String(s||'').replace(/（[^）]*）/g,'').replace(/\s*(SAR|CSR|CHR|SSR|SR|HR|UR|AR)\s*(［SA］|\[SA\])?\s*$/,'').trim();const m=t.match(/(VMAX|VSTAR|GX|ex|V)$/);return m?m[1]:'';}
+function cardMatch(aName,aCode,bName,bCode,aRar,bRar){
+ const an=normCardName(aName),bn=normCardName(bName);if(!an||!bn)return false;
+ const ca=classOfName(aName),cb=classOfName(bName);
+ if(ca&&cb&&ca!==cb)return false;
+ const ra=aRar!==undefined?aRar:rarityOfName(aName),rb=bRar!==undefined?bRar:rarityOfName(bName);
+ if(ra&&rb&&ra!==rb&&RARITY_GUARD.has(ra)&&RARITY_GUARD.has(rb))return false;
+ const ac=codeKeyOf(aCode||''),bc=codeKeyOf(bCode||'');
+ if(ac&&bc){
+  if(ac!==bc)return false;
+  const as=codeSetOf(aCode||''),bs=codeSetOf(bCode||'');
+  if(as&&bs&&as!==bs)return false;
+  return an===bn||an.includes(bn)||bn.includes(an);
+ }
+ return an===bn;
+}
 function saleThumbHTML(x,cls){const it=saleItemOf(x);const c=cls||'saleThumb';if(it&&it.image_url)return `<img class="${c}" src="${esc(it.image_url)}" alt="" loading="lazy" onclick="event.stopPropagation();showPhoto(this.src)">`;return `<span class="${c} ph" aria-hidden="true">${esc((x.item_name||'?').slice(0,1))}</span>`;}
 function storeAreaOf(name){const n=String(name||'');const st=stores.find(s=>s.name===n);if(st&&st.area)return st.area;for(const a of ['千歳烏山','府中','八王子','渋谷','吉祥寺','立川','新宿','調布','橋本','稲城','多摩'])if(n.includes(a))return a;return '';}
 function appraisalsFor(x){
  // 在庫側 appraisalsForItem と同じ形式：店×金額ごとに1行ずつ、金額順のフラットな行を返す（範囲にはまとめない）
- const sName=x.item_name||'';const sCode=saleCodeOf(x);const byStore=new Map();
+ const sName=x.item_name||'';const sCodeRaw=((saleItemOf(x)||{}).code||'')+' '+(x.notes||'')+' '+sName;const sRar=rarityOfName(sName);
+ const byStore=new Map();
  const add=(store,date,price)=>{if(!store||!(+price>0))return;if(store===(x.channel||''))return;const r=byStore.get(store)||{store,date:'',prices:new Set()};r.prices.add(+price);if(date&&(!r.date||String(date)>r.date))r.date=String(date);byStore.set(store,r);};
- storePrices.forEach(p=>{if(!/\[査定20\d{6}-/.test(String(p.source||'')))return;const hit=(x.item_id&&p.item_id&&p.item_id===x.item_id)||cardMatch(buyName(p),codeKeyOf(p.source||''),sName,sCode);if(hit)add(p.store_name,p.checked_at,p.buy_price);});
- APPRAISAL_EXTRA.forEach(r=>{if(cardMatch(r[2],r[3],sName,sCode))add(r[0],r[1],r[4]);});
+ storePrices.forEach(p=>{if(!/\[査定20\d{6}-/.test(String(p.source||'')))return;const bn=buyName(p);const hit=(x.item_id&&p.item_id&&p.item_id===x.item_id)||cardMatch(bn,bn+' '+(p.source||''),sName,sCodeRaw,rarityOfName(bn),sRar);if(hit)add(p.store_name,p.checked_at,p.buy_price);});
+ APPRAISAL_EXTRA.forEach(r=>{if(cardMatch(r[2],r[2]+' '+(r[3]||''),sName,sCodeRaw,rarityOfName(r[2]),sRar))add(r[0],r[1],r[4]);});
  const rows=[];
  byStore.forEach(r=>{[...r.prices].sort((a,b)=>b-a).forEach(price=>rows.push({store:r.store,date:r.date,price}));});
  return rows.sort((a,b)=>b.price-a.price);
@@ -3757,6 +3785,229 @@ async function runCardwingsApply(){
  }catch(err){
   setApplyStatus('カードウィングス分の反映に失敗しました。\n'+(err&&err.message?err.message:String(err))+'\n同じURLをもう一度開くと、不足分だけ再試行します。',false);
   return false;
+ }
+}
+
+// ===== 2026-12-22夜 記録訂正apply（本人確認済み訂正＋マギ登録修正＋付け替え監査＋画像補完） =====
+const AKFIX_APPLY_PARAM='akiba-fix-20261222-v1';
+const AKFIX_IMG={"ゲッコウガex|090/066": "https://assets.tcgdex.net/ja/SV/SV5a/090/low.webp", "リザードンex|125/108": "https://assets.tcgdex.net/ja/SV/SV3/125/low.webp", "シロナのガブリアスex|080/063": "https://assets.tcgdex.net/ja/SV/SV9a/080/low.webp", "ミュウex|208/165": "https://assets.tcgdex.net/ja/SV/SV2a/208/low.webp", "エリカの招待|206/165": "https://assets.tcgdex.net/ja/SV/SV2a/206/low.webp", "タロ|131/102": "https://assets.tcgdex.net/ja/SV/SV7/131/low.webp", "デオキシスVMAX|222/172": "https://assets.tcgdex.net/ja/S/S12a/222/low.webp", "デオキシスVSTAR|223/172": "https://assets.tcgdex.net/ja/S/S12a/223/low.webp", "エンテイV|213/172": "https://assets.tcgdex.net/ja/S/S12a/213/low.webp", "デカヌチャンex|093/071": "https://assets.tcgdex.net/ja/SV/SV2D/093/low.webp", "ストームエメラルダ|": "https://www.pokemon-card.com/products/2026/images/stormemeralda.jpg", "ボルケニオンex|113/100": "https://assets.tcgdex.net/ja/SV/SV9/113/low.webp", "ラプラスex|117/102": "https://assets.tcgdex.net/ja/SV/SV7/117/low.webp", "テツノイバラex|081/066": "https://assets.tcgdex.net/ja/SV/SV5a/081/low.webp", "テツノカイナex|079/066": "https://assets.tcgdex.net/ja/SV/SV4M/079/low.webp", "怖いお兄さん|122/100": "https://assets.tcgdex.net/ja/SV/SV9/122/low.webp", "デカヌチャンex|087/071": "https://assets.tcgdex.net/ja/SV/SV2D/087/low.webp", "ウミトリオex|087/071": "https://assets.tcgdex.net/ja/SV/SV5K/087/low.webp", "アルセウスV|111/100": "https://assets.tcgdex.net/ja/S/S9/111/low.webp", "ブロロロームex|078/064": "https://assets.tcgdex.net/ja/SV/SV6a/078/low.webp", "ミミズズex|121/102": "https://assets.tcgdex.net/ja/SV/SV7/121/low.webp", "ホップのザシアンex|118/100": "https://assets.tcgdex.net/ja/SV/SV9/118/low.webp", "ハラバリーex|086/071": "https://assets.tcgdex.net/ja/SV/SV2D/086/low.webp", "ジラーチV|071/067": "https://assets.tcgdex.net/ja/S/S10D/071/low.webp", "ヤバソチャex|079/066": "https://assets.tcgdex.net/ja/SV/SV5a/079/low.webp", "アヤシシV|076/067": "https://assets.tcgdex.net/ja/S/S10D/076/low.webp", "マギアナV|079/068": "https://assets.tcgdex.net/ja/S/S11a/079/low.webp", "ペパーのマフィティフex|081/063": "https://assets.tcgdex.net/ja/SV/SV9a/081/low.webp", "ウインディex|092/078": "https://assets.tcgdex.net/ja/SV/SV1V/092/low.webp", "フーディンex|190/165": "https://assets.tcgdex.net/ja/SV/SV2a/190/low.webp", "バンギラスex|122/108": "https://assets.tcgdex.net/ja/SV/SV3/122/low.webp", "マシマシラex|080/064": "https://assets.tcgdex.net/ja/SV/SV6a/080/low.webp", "ミライドンex|094/078": "https://assets.tcgdex.net/ja/SV/SV1V/094/low.webp", "エースバーンex|116/102": "https://assets.tcgdex.net/ja/SV/SV7/116/low.webp", "ホウオウV|080/068": "https://assets.tcgdex.net/ja/S/S11a/080/low.webp", "ドラピオンV|107/100": "https://assets.tcgdex.net/ja/S/S11/107/low.webp", "エレキブルex|079/063": "https://assets.tcgdex.net/ja/SV/SV9a/079/low.webp", "ジュペッタex|095/078": "https://assets.tcgdex.net/ja/SV/SV1V/095/low.webp", "バウッツェルex|119/102": "https://assets.tcgdex.net/ja/SV/SV7/119/low.webp", "アンフェアスタンプ|053/066": "https://assets.tcgdex.net/ja/SV/SV5a/053/low.webp", "チャーレムex|120/102": "https://assets.tcgdex.net/ja/SV/SV7/120/low.webp", "ガブリアスex|076/062": "https://assets.tcgdex.net/ja/SV/SV3a/076/low.webp", "ブラックキュレムex|077/064": "https://assets.tcgdex.net/ja/SV/SV7a/077/low.webp", "ブリジュラスex|080/064": "https://assets.tcgdex.net/ja/SV/SV7a/080/low.webp", "ヘイラッシャex|078/063": "https://assets.tcgdex.net/ja/SV/SV9a/078/low.webp", "ドダイトスex|084/071": "https://assets.tcgdex.net/ja/SV/SV5K/084/low.webp", "レントラーex|118/101": "https://assets.tcgdex.net/ja/SV/SV6/118/low.webp", "カイリキーV|072/067": "https://assets.tcgdex.net/ja/S/S10D/072/low.webp", "ピジョットex|128/108": "https://assets.tcgdex.net/ja/SV/SV3/128/low.webp", "メガヤンマex|076/063": "https://assets.tcgdex.net/ja/SV/SV9a/076/low.webp", "イルカマンex|116/101": "https://assets.tcgdex.net/ja/SV/SV6/116/low.webp", "ユキメノコex|075/062": "https://assets.tcgdex.net/ja/SV/SV3a/075/low.webp", "ギャラドスex|091/078": "https://assets.tcgdex.net/ja/SV/SV1S/091/low.webp", "フシギバナex|184/165": "https://assets.tcgdex.net/ja/SV/SV2a/184/low.webp", "キュウコンex|188/165": "https://assets.tcgdex.net/ja/SV/SV2a/188/low.webp", "ボーマンダex|119/100": "https://assets.tcgdex.net/ja/SV/SV9/119/low.webp", "コオリッポex|121/108": "https://assets.tcgdex.net/ja/SV/SV3/121/low.webp", "ヒビキのホウオウex|077/063": "https://assets.tcgdex.net/ja/SV/SV9a/077/low.webp", "ルギアV|109/098": "https://assets.tcgdex.net/ja/S/S12/109/low.webp", "ウネルミナモex|086/071": "https://assets.tcgdex.net/ja/SV/SV5K/086/low.webp", "ジバコイルex|093/078": "https://assets.tcgdex.net/ja/SV/SV1V/093/low.webp", "ナンジャモのハラバリーex|114/100": "https://assets.tcgdex.net/ja/SV/SV9/114/low.webp", "フライゴンex|079/064": "https://assets.tcgdex.net/ja/SV/SV7a/079/low.webp", "マンムーex|116/100": "https://assets.tcgdex.net/ja/SV/SV9/116/low.webp", "デデンネex|089/073": "https://assets.tcgdex.net/ja/SV/SV1a/089/low.webp"};
+async function maybeApplyAkibaFix20261222(){
+ const p=new URLSearchParams(location.search);
+ if(p.get('apply')!==AKFIX_APPLY_PARAM)return;
+ if(localStorage.getItem('pokeca_apply_'+AKFIX_APPLY_PARAM))return;
+ applyStatusBox();
+ const R=[];const errs=[];
+ const say=t=>{if(t)R.push(t);setApplyStatus('記録訂正を反映中…\n'+R.join('\n')+(errs.length?'\n⚠ エラー:\n'+errs.join('\n'):''),errs.length===0);};
+ const sec=async(name,fn)=>{try{await fn();}catch(e){errs.push(name+': '+(e&&e.message?e.message:String(e)));say('');}};
+ const codeNum=c=>codeKeyOf(c||'');
+ const fullCodeOf=s=>{const m=String(s||'').match(/([A-Za-z]{1,5}\d{0,2}[a-z]?)\s*(\d{3}\/\d{2,3})/);return m?m[1].toUpperCase()+' '+m[2]:'';};
+ const baseNameOf=s=>String(s||'').replace(/（[^）]*）/g,'').replace(/\s*(SAR|CSR|CHR|SSR|SR|HR|UR|AR)\s*(［SA］|\[SA\])?\s*$/,'').trim();
+ const upd=async(table,row,patch)=>{const r=await sb.from(table).update(patch).eq('id',row.id).select();if(r.error)throw new Error(table+'更新失敗: '+r.error.message);if(r.data&&r.data[0])Object.assign(row,r.data[0]);};
+ const delItem=async(it)=>{const r=await sb.from('items').delete().eq('id',it.id);if(r.error)throw new Error('items削除失敗: '+r.error.message);const ix=items.findIndex(i=>i.id===it.id);if(ix>=0)items.splice(ix,1);};
+ const findTarget=(name,code)=>items.find(i=>normCardName(i.name)===normCardName(name)&&codeNum(i.code)===codeNum(code));
+ const orphanCheck=it=>it&&(+it.quantity||0)===0&&!sales.some(s=>s.item_id===it.id)&&!storePrices.some(pr=>pr.item_id===it.id);
+ const relinkSalePrice=async(x,pr,targetName,targetCode,patchItem)=>{
+  const cur=x.item_id?items.find(i=>i.id===x.item_id):null;
+  let target=findTarget(targetName,targetCode);
+  if(target&&(!cur||target.id!==cur.id)){
+   await upd('sales',x,{item_id:target.id});
+   if(pr)await upd('store_prices',pr,{item_id:target.id});
+   if((+target.quantity||0)>=1)await upd('items',target,{quantity:(+target.quantity||0)-1});
+   else say('注意: '+targetName+'（'+targetCode+'）の在庫が0のため、差し引きは保留（要確認）');
+   if(cur&&orphanCheck(cur)){await delItem(cur);say('仮登録の在庫「'+cur.name+'」を削除（付け替えのため）');}
+   return target;
+  }
+  if(cur&&patchItem)await upd('items',cur,patchItem(cur));
+  return cur||target;
+ };
+ try{
+  const salesTotal0=sales.reduce((s,x)=>s+(+x.amount||0),0);
+  const salesQty0=sales.reduce((s,x)=>s+(+x.quantity||0),0);
+  say('訂正前の確認: 売上合計 '+salesTotal0.toLocaleString()+'円 / 点数 '+salesQty0);
+
+  await sec('ストームエメラルダ',async()=>{
+   const x=sales.find(x=>x.sold_at==='2026-12-22'&&x.channel==='スニダントレカ秋葉原店'&&/ストエム|ストームエメラルダ/.test(x.item_name||''));
+   if(!x){say('ストームエメラルダ: 対象の売却レコードが見つからず保留');return;}
+   const pr=storePrices.find(pr=>pr.store_name==='スニダントレカ秋葉原店'&&/\[査定20261222-スニダン#9\]/.test(pr.source||''));
+   if(/ストームエメラルダ/.test(x.item_name||'')){say('ストームエメラルダ BOX: 訂正済みのためスキップ');return;}
+   const it=await relinkSalePrice(x,pr,'ストームエメラルダ','M6',c=>({name:'ストームエメラルダ',category:'BOX',set_name:'MEGA 拡張パック',code:c.code||'M6',image_url:c.image_url||AKFIX_IMG['ストームエメラルダ|'],notes:((c.notes||'')+'／2026-12-22本人訂正: シングルではなく未開封BOX').replace(/^／/,'')}));
+   if(it&&!it.image_url)await upd('items',it,{image_url:AKFIX_IMG['ストームエメラルダ|']});
+   await upd('sales',x,{item_name:'ストームエメラルダ BOX',notes:String(x.notes||'').replace(/型番：[^／]+/,'型番：M6（未開封BOX）')});
+   if(pr)await upd('store_prices',pr,{source:'スニダントレカ秋葉原店 査定 2026-12-22：ストームエメラルダ BOX（M6） [査定20261222-スニダン#9]'});
+   say('ストームエメラルダ BOX: 名称・種別（BOX）・画像を訂正（6,800円は不変）');
+  });
+
+  await sec('ニンフィアV',async()=>{
+   const x=sales.find(x=>x.sold_at==='2026-12-22'&&x.channel==='スニダントレカ秋葉原店'&&/ニンフィアV/.test(x.item_name||'')&&(+x.amount||0)===7000);
+   if(!x){say('ニンフィアV: 対象の売却レコードが見つからず保留');return;}
+   const pr=storePrices.find(pr=>pr.store_name==='スニダントレカ秋葉原店'&&/\[査定20261222-スニダン#8\]/.test(pr.source||''));
+   if(/083\/069/.test(x.notes||'')){say('ニンフィアV SR[SA]: 訂正済みのためスキップ');return;}
+   await relinkSalePrice(x,pr,'ニンフィアV','S6a 083/069',c=>({code:'S6a 083/069',notes:((c.notes||'')+'／ニンフィアV SR［SA］（イーブイヒーローズ）S6a 083/069。2026-12-22本人確認済み').replace(/^／/,'')}));
+   await upd('sales',x,{item_name:'ニンフィアV SR[SA]',notes:String(x.notes||'').replace(/型番：[^／]+/,'型番：S6a 083/069')});
+   if(pr)await upd('store_prices',pr,{source:'スニダントレカ秋葉原店 査定 2026-12-22：ニンフィアV SR[SA]（S6a 083/069） [査定20261222-スニダン#8]'});
+   say('ニンフィアV SR[SA]（S6a 083/069）: 型番を訂正（7,000円は不変）。画像は公式DBに無いため未設定');
+  });
+
+  await sec('ゲッコウガex',async()=>{
+   const x=sales.find(x=>x.sold_at==='2026-12-22'&&x.channel==='スニダントレカ秋葉原店'&&/ゲッコウガ/.test(x.item_name||'')&&(+x.amount||0)===15000);
+   if(!x){say('ゲッコウガex: 対象の売却レコードが見つからず保留');return;}
+   const pr=storePrices.find(pr=>pr.store_name==='スニダントレカ秋葉原店'&&/\[査定20261222-スニダン#3\]/.test(pr.source||''));
+   if(/ゲッコウガex SAR/.test(x.item_name||'')&&/090\/066/.test(x.notes||'')){say('ゲッコウガex SAR: 訂正済みのためスキップ');return;}
+   let target=findTarget('ゲッコウガex','SV5a 090/066');
+   if(!target){
+    const ins=await sb.from('items').insert({name:'ゲッコウガex',code:'SV5a 090/066',quantity:0,category:'シングル',image_url:AKFIX_IMG['ゲッコウガex|090/066'],notes:'スニダン売却分の付け替えで作成（2026-12-22本人確認: ゲッコウガex SAR SV5a 090/066）'}).select();
+    if(ins.error)throw new Error('ゲッコウガex在庫の作成失敗: '+ins.error.message);
+    target=ins.data[0];items.push(target);
+    say('ゲッコウガex（SV5a 090/066）の在庫を作成（元在庫が無いため差し引きは保留・要確認）');
+   }
+   await relinkSalePrice(x,pr,'ゲッコウガex','SV5a 090/066',null);
+   if(target&&!target.image_url)await upd('items',target,{image_url:AKFIX_IMG['ゲッコウガex|090/066']});
+   await upd('sales',x,{item_name:'ゲッコウガex SAR',notes:String(x.notes||'').replace(/型番：[^／]+/,'型番：SV5a 090/066')});
+   if(pr)await upd('store_prices',pr,{source:'スニダントレカ秋葉原店 査定 2026-12-22：ゲッコウガex SAR（SV5a 090/066） [査定20261222-スニダン#3]'});
+   say('ゲッコウガex SAR（SV5a 090/066）: カード取り違えを訂正（15,000円は不変）');
+  });
+
+  await sec('デデンネGX',async()=>{
+   const x=sales.find(x=>x.sold_at==='2026-12-22'&&x.channel==='スニダントレカ秋葉原店'&&/デデンネ/.test(x.item_name||''));
+   if(!x){say('デデンネGX: 対象の売却レコードが見つからず保留');return;}
+   const pr=storePrices.find(pr=>pr.store_name==='スニダントレカ秋葉原店'&&/\[査定20261222-スニダン#4\]/.test(pr.source||''));
+   if(/175\/173/.test(x.notes||'')&&!/200\/173/.test(x.notes||'')){say('デデンネGX: 訂正済みのためスキップ');return;}
+   await relinkSalePrice(x,pr,'デデンネGX','SM12a 175/173',c=>({code:'SM12a 175/173',notes:((c.notes||'')+'／型番訂正 2026-12-22: 200/173は溶接工SRの番号。デデンネGX SR［SA］は SM12a 175/173').replace(/^／/,'')}));
+   await upd('sales',x,{notes:String(x.notes||'').replace(/型番：[^／]+/,'型番：SM12a 175/173')});
+   if(pr)await upd('store_prices',pr,{source:String(pr.source||'').replace('SM12a 200/173','SM12a 175/173')});
+   say('デデンネGX: 型番を SM12a 200/173 → 175/173 に訂正（7,000円は不変）');
+  });
+
+  await sec('ヤドン&コダックGX',async()=>{
+   const x=sales.find(x=>x.sold_at==='2026-12-22'&&x.channel==='スニダントレカ秋葉原店'&&/ヤドン/.test(x.item_name||''));
+   if(!x){say('ヤドン&コダックGX: 対象が見つからず保留');return;}
+   const pr=storePrices.find(pr=>pr.store_name==='スニダントレカ秋葉原店'&&/\[査定20261222-スニダン#11\]/.test(pr.source||''));
+   if(/011\/094/.test(x.notes||'')){say('ヤドン&コダックGX: 訂正済みのためスキップ');return;}
+   await relinkSalePrice(x,pr,'ヤドン&コダックGX','SM11 011/094',c=>({code:'SM11 011/094',notes:((c.notes||'')+'／型番補完 2026-12-22: SM11 011/094（RR）').replace(/^／/,'')}));
+   await upd('sales',x,{notes:String(x.notes||'').replace(/型番：[^／]+/,'型番：SM11 011/094')});
+   if(pr)await upd('store_prices',pr,{source:'スニダントレカ秋葉原店 査定 2026-12-22：ヤドン&コダックGX RR（SM11 011/094） [査定20261222-スニダン#11]'});
+   say('ヤドン&コダックGX RR: 型番 SM11 011/094 を補完（4,000円は不変）。画像は公式DBに無いため未設定');
+  });
+
+  await sec('スカル団のしたっぱ',async()=>{
+   const x=sales.find(x=>x.sold_at==='2026-12-22'&&x.channel==='スニダントレカ秋葉原店'&&/スカル団/.test(x.item_name||''));
+   if(!x){say('スカル団のしたっぱ: 対象が見つからず保留');return;}
+   const pr=storePrices.find(pr=>pr.store_name==='スニダントレカ秋葉原店'&&/\[査定20261222-スニダン#17\]/.test(pr.source||''));
+   if(/065\/060/.test(x.notes||'')){say('スカル団のしたっぱ: 訂正済みのためスキップ');return;}
+   await relinkSalePrice(x,pr,'スカル団のしたっぱ','SM1M 065/060',c=>({code:'SM1M 065/060',notes:((c.notes||'')+'／型番補完 2026-12-22: SM1M 065/060（SR）').replace(/^／/,'')}));
+   await upd('sales',x,{notes:String(x.notes||'').replace(/型番：[^／]+/,'型番：SM1M 065/060')});
+   if(pr)await upd('store_prices',pr,{source:'スニダントレカ秋葉原店 査定 2026-12-22：スカル団のしたっぱ SR（SM1M 065/060） [査定20261222-スニダン#17]'});
+   say('スカル団のしたっぱ SR: 型番 SM1M 065/060 を補完（2,000円は不変）。画像は公式DBに無いため未設定');
+  });
+
+  await sec('デカヌチャンex',async()=>{
+   const x=sales.find(x=>x.sold_at==='2026-12-22'&&x.channel==='スニダントレカ秋葉原店'&&/デカヌチャン/.test(x.item_name||''));
+   if(!x){say('デカヌチャンex: 対象が見つからず保留');return;}
+   const pr=storePrices.find(pr=>pr.store_name==='スニダントレカ秋葉原店'&&/\[査定20261222-スニダン#16\]/.test(pr.source||''));
+   if(/093\/071/.test(x.notes||'')){say('デカヌチャンex: 訂正済みのためスキップ');return;}
+   const it=await relinkSalePrice(x,pr,'デカヌチャンex','SV2D 093/071',c=>({code:'SV2D 093/071',notes:((c.notes||'')+'／型番補完 2026-12-22: SV2D 093/071（SAR）').replace(/^／/,'')}));
+   if(it&&!it.image_url)await upd('items',it,{image_url:AKFIX_IMG['デカヌチャンex|093/071']});
+   await upd('sales',x,{notes:String(x.notes||'').replace(/型番：[^／]+/,'型番：SV2D 093/071')});
+   if(pr)await upd('store_prices',pr,{source:'スニダントレカ秋葉原店 査定 2026-12-22：デカヌチャンex SAR（SV2D 093/071） [査定20261222-スニダン#16]'});
+   say('デカヌチャンex SAR: 型番 SV2D 093/071 と画像を補完（2,000円は不変）');
+  });
+
+  await sec('マギ売却',async()=>{
+   const rows=sales.filter(x=>x.channel==='マギ'&&x.sold_at==='2026-12-22'&&/\[akiba-20261222-v2#[5-8]\]/.test(x.notes||''));
+   if(rows.length!==4){say('マギ売却: 対象が'+rows.length+'件のため保留');return;}
+   const plan={'#5':['リザードンex SR',1800,'SV3 125/108'],'#6':['リザードンex SR',1800,'SV3 125/108'],'#7':['シロナのガブリアスex SR',1000,'SV9a 080/063'],'#8':['ロケット団のミュウツーex SR',1500,'SV10 114/098']};
+   let changed=0;
+   for(const x of rows){
+    const mk=(String(x.notes||'').match(/#[5-8]/)||[])[0];const pl=plan[mk];if(!pl)continue;
+    if((+x.amount||0)===pl[1]&&x.item_name===pl[0])continue;
+    await upd('sales',x,{item_name:pl[0],unit_price:pl[1],amount:pl[1],notes:'マギ 売却（レシート明細どおり）／型番：'+pl[2]+'／状態：A／エポス5%UP分は別行に分離 [akiba-20261222-v2'+mk+']'});
+    changed++;
+   }
+   let up=sales.find(x=>/\[akiba-fix-20261222-v1#up\]/.test(x.notes||''));
+   if(!up){
+    const ins=await sb.from('sales').insert({item_id:null,item_name:'エポスカード特典 5%UP分',quantity:0,unit_price:305,amount:305,channel:'マギ',sold_at:'2026-12-22',notes:'マギ売却4点のエポス5%UP分（明細合計6,100円×5%）。点数には含めない [akiba-fix-20261222-v1#up]'}).select();
+    if(ins.error)throw new Error('エポスUP行の追加失敗: '+ins.error.message);
+    sales.unshift(ins.data[0]);up=ins.data[0];
+   }
+   const sum=rows.reduce((s,x)=>s+(+x.amount||0),0)+(+up.amount||0);
+   const qty=rows.reduce((s,x)=>s+(+x.quantity||0),0);
+   say('マギ売却: 明細どおりに修正（'+changed+'件）＋エポス5%UP 305円を別行に分離。合計 '+sum.toLocaleString()+'円・'+qty+'点（変更なし）');
+   if(sum!==6405||qty!==4)errs.push('マギ売却の検算不一致: '+sum+'円/'+qty+'点');
+  });
+
+  await sec('マギ査定',async()=>{
+   if(storePrices.some(pr=>/\[査定20261222-マギ#8\]/.test(pr.source||''))){say('マギ査定: まとめ行は登録済みのためスキップ');return;}
+   const ins=await sb.from('store_prices').insert({item_id:null,store_name:'マギ',buy_price:4200,checked_at:'2026-12-22',source:'マギ 査定 2026-12-22：【ポケカ一律】その他SR 状態込み 1枚200円 ×21点 [査定20261222-マギ#8]／明細合計19,300円（28点）。エポス5%UP 965円込みの査定合計は20,265円'}).select();
+   if(ins.error)throw new Error('マギ査定まとめ行の追加失敗: '+ins.error.message);
+   storePrices.push(ins.data[0]);
+   const sum=storePrices.filter(pr=>pr.store_name==='マギ'&&/査定20261222-マギ/.test(pr.source||'')).reduce((s,pr)=>s+(+pr.buy_price||0),0);
+   say('マギ査定: その他SRまとめ行（200円×21点=4,200円）を追加。マギ査定の明細合計は '+sum.toLocaleString()+'円（レシート19,300円と一致）');
+   if(sum!==19300)errs.push('マギ査定の検算不一致: '+sum+'円');
+  });
+
+  await sec('付け替え監査',async()=>{
+   let fixed=0,setCode=0;
+   const targets=storePrices.filter(pr=>/\[査定20\d{6}-/.test(pr.source||''));
+   for(const pr of targets){
+    const srcCode=fullCodeOf(pr.source||'');if(!srcCode)continue;
+    const srcNameM=String(pr.source||'').match(/：(.+?)\s*\[/);if(!srcNameM)continue;
+    const srcName=srcNameM[1];const base=baseNameOf(srcName);
+    const linked=pr.item_id?items.find(i=>i.id===pr.item_id):null;
+    if(linked&&codeNum(linked.code)===codeNum(srcCode))continue;
+    if(linked&&!codeNum(linked.code)&&normCardName(linked.name)===normCardName(base)){
+     await upd('items',linked,{code:srcCode,notes:((linked.notes||'')+'／型番補完（付け替え監査 2026-12-22）: '+srcCode).replace(/^／/,'')});
+     setCode++;say('型番補完: 在庫「'+linked.name+'」に '+srcCode);continue;
+    }
+    let target=findTarget(base,srcCode);
+    if(!target){
+     const ins=await sb.from('items').insert({name:base,code:srcCode,quantity:0,category:'シングル',notes:'付け替え監査で作成（2026-12-22）。在庫数は未確認'}).select();
+     if(ins.error)throw new Error('監査用在庫の作成失敗: '+ins.error.message);
+     target=ins.data[0];items.push(target);
+    }
+    if(pr.item_id!==target.id){await upd('store_prices',pr,{item_id:target.id});fixed++;say('付け替え: '+pr.store_name+' の査定「'+srcName+'」→ 在庫「'+target.name+'（'+srcCode+'）」');}
+   }
+   for(const x of sales){
+    if(!/\[.+-v\d+#\d+\]/.test(x.notes||''))continue;
+    const srcCode=fullCodeOf(x.notes||'');if(!srcCode)continue;
+    const linked=x.item_id?items.find(i=>i.id===x.item_id):null;
+    if(linked&&codeNum(linked.code)===codeNum(srcCode))continue;
+    const base=baseNameOf(x.item_name||'');
+    if(linked&&!codeNum(linked.code)&&normCardName(linked.name)===normCardName(base)){await upd('items',linked,{code:srcCode});setCode++;continue;}
+    let target=findTarget(base,srcCode);
+    if(!target)continue;
+    if(x.item_id!==target.id){await upd('sales',x,{item_id:target.id});fixed++;say('付け替え: 売却「'+x.item_name+'」→ 在庫「'+target.name+'（'+srcCode+'）」');}
+   }
+   say('付け替え監査: 付け替え '+fixed+'件 / 型番補完 '+setCode+'件');
+  });
+
+  await sec('画像補完',async()=>{
+   let n=0;
+   for(const it of items){
+    if(it.image_url)continue;
+    const url=AKFIX_IMG[normCardName(it.name)+'|'+codeNum(it.code)]||AKFIX_IMG[String(it.name||'').trim()+'|'+codeNum(it.code)];
+    if(!url)continue;
+    await upd('items',it,{image_url:url});n++;
+   }
+   say('画像補完: '+n+'件に画像を設定');
+  });
+
+  const salesTotal1=sales.reduce((s,x)=>s+(+x.amount||0),0);
+  const salesQty1=sales.reduce((s,x)=>s+(+x.quantity||0),0);
+  say('検算: 売上合計 '+salesTotal0.toLocaleString()+'円 → '+salesTotal1.toLocaleString()+'円 / 点数 '+salesQty0+' → '+salesQty1+'（一致が必須）');
+  if(salesTotal1!==salesTotal0||salesQty1!==salesQty0)errs.push('総額検算が一致しません');
+  const noImg=new Set();
+  sales.filter(x=>x.sold_at==='2026-12-22').forEach(x=>{const it=saleItemOf(x);if(it&&!it.image_url)noImg.add(it.name+'（'+(it.code||'型番なし')+'）');});
+  storePrices.filter(pr=>/20261222/.test(pr.source||'')).forEach(pr=>{if(!pr.item_id)return;const it=items.find(i=>i.id===pr.item_id);if(it&&!it.image_url)noImg.add(it.name+'（'+(it.code||'型番なし')+'）');});
+  if(noImg.size)say('画像がまだ無いもの（公式DB・TCGdexに画像なし）: '+[...noImg].slice(0,30).join('、'));
+  await log('記録訂正apply 2026-12-22',R.join(' ／ ').slice(0,1800));
+  if(errs.length===0){
+   localStorage.setItem('pokeca_apply_'+AKFIX_APPLY_PARAM,'done');
+   setApplyStatus('記録訂正が完了しました。\n'+R.join('\n'),true);
+  }else{
+   setApplyStatus('記録訂正でエラーがありました。同じURLをもう一度開くと不足分だけ再試行します。\n'+R.join('\n')+'\n⚠ '+errs.join('\n'),false);
+  }
+ }catch(err){
+  setApplyStatus('記録訂正に失敗しました。\n'+(err&&err.message?err.message:String(err))+'\n同じURLをもう一度開くと、不足分だけ再試行します。',false);
  }
 }
 init();
