@@ -492,6 +492,7 @@ async function load(){resultCount&&(resultCount.textContent='読み込み中…'
  maybeApplyIdentifyAuditFill20261222();
  maybeApplyIdentifyFix2_20261223();
  maybeApplyImagesFill2_20261223();
+ maybeApplyImagesFill2Fix_20261223();
 }
 function shopRange(it){
  const ps=storePrices.filter(p=>p.item_id===it.id&&p.buy_price!=null).map(p=>p.buy_price);
@@ -5755,6 +5756,86 @@ async function runImagesFill2_20261223(){
   return true;
  }catch(err){
   setApplyStatus('画像補完（第2弾）に失敗しました。\n'+(err&&err.message?err.message:String(err))+'\n同じURLをもう一度開くと、不足分だけ再試行します。',false);
+  return false;
+ }
+}
+
+// ===== 2026-12-23 画像補完第2弾・未適用3件の詰めapply（images-fill2-fix-20261223-v1） =====
+// ログイン済みで ?apply=images-fill2-fix-20261223-v1 を開くと実行する。
+// 第2弾apply（images-fill2-20261223-v1）で「未適用（候補0件）」となった3件の詰め。
+// 未適用の原因は旧照合の限界：3件とも番号/総数が他セットの別カードと衝突し
+// （トウコ173/086⇔Nの筋書きSV11B、活力の森109/080⇔イグニッションエネルギーM2、
+//  ゼクロムex161/086⇔ケルディオexSV11W）、旧 codeSetOf は SV11W→「W」のように
+// 末尾側しか返せずセット一致が成立しなかった。
+// DB側の型番は各記録ファイル（collection_275.csv・査定記録等）とも一致する表記で、
+// 総数のゼロ埋めなし（例：SV11W 173/86、M3 109/80）は誤記ではなく表記ゆれの範囲のため
+// DBの型番は書き換えず、この apply 側の照合を
+// 「セット記号フル＋番号/総数のゼロ埋め正規化＋カード名（レアリティ等を除いた正規化名）」
+// の3点一致にして、対象3件だけに画像を設定する。
+// 画像はいずれも晴れる屋2の商品画像で、商品タイトルの〈番号/総数〉[セット]表記と一致し、
+// URLが200（image/jpeg）を返すことを確認済み（2026-12-23再検証）。
+// 売上・査定・在庫数には一切触れない。画像が既にある行は変更しないため再実行しても安全（冪等）。
+// フラグ 'pc-images-fill2-fix-20261223' は成功時にだけ立てる。
+const IF3_APPLY_PARAM='images-fill2-fix-20261223-v1';
+const IF3_MARKER='[画像補完20261223-2fix]';
+const IF3_DONE_FLAG='pc-images-fill2-fix-20261223';
+const IF3_MAP=[
+ ["SV11W", 173, 86, "トウコ", "https://www.hareruya2.com/cdn/shop/files/fiAJqUia0YgsbtqmNML4lmXAKD1iyj9APPUT0pZn.webp"],
+ ["M3", 109, 80, "活力の森", "https://www.hareruya2.com/cdn/shop/files/EEFAzKBaGSGyFrw5c1PUMePZoZM0wJAn35ceXpaP.webp"],
+ ["SV11B", 161, 86, "ゼクロムex", "https://www.hareruya2.com/cdn/shop/files/RX6QxYFhOaF5YyGC8E6aAkyx7FONe5sDNyVig6sh.webp"],
+];
+function if3NormCode(code){
+ const m=String(code||'').toUpperCase().match(/([A-Z]{1,5}\d{0,2}[A-Z]?)[\s\-]*(\d{1,3})\s*\/\s*(\d{1,3})/);
+ if(!m)return '';
+ const pad=function(x){return String(parseInt(x,10)).padStart(3,'0');};
+ return m[1]+' '+pad(m[2])+'/'+pad(m[3]);
+}
+function if3TargetCode(e){
+ const pad=function(x){return String(x).padStart(3,'0');};
+ return String(e[0]).toUpperCase()+' '+pad(e[1])+'/'+pad(e[2]);
+}
+let if3ApplyStarted=false;
+async function maybeApplyImagesFill2Fix_20261223(){
+ if(if3ApplyStarted)return;
+ if(new URLSearchParams(location.search).get('apply')!==IF3_APPLY_PARAM)return;
+ if(!user)return;
+ if(localStorage.getItem(IF3_DONE_FLAG))return;
+ if3ApplyStarted=true;
+ const ok=await runImagesFill2Fix_20261223();
+ if(ok)localStorage.setItem(IF3_DONE_FLAG,'1');
+}
+async function runImagesFill2Fix_20261223(){
+ try{
+  setApplyStatus('画像補完（第2弾・未適用3件の詰め）を設定しています…');
+  const {data:allItems,error}=await sb.from('items').select('*');
+  if(error)throw error;
+  let setCount=0,existCount=0;
+  const setNames=[],missNames=[];
+  for(const e of IF3_MAP){
+   const tc=if3TargetCode(e),tn=normCardName(e[3]);
+   const matched=(allItems||[]).filter(it=>if3NormCode(it.code||'')===tc&&normCardName(it.name)===tn);
+   if(!matched.length){missNames.push(e[3]+'（'+tc+'・DBに対象行なし）');continue;}
+   for(const it of matched){
+    if(it.image_url){existCount++;continue;}
+    const {error:upErr}=await sb.from('items').update({image_url:e[4],updated_by:user.email}).eq('id',it.id);
+    if(upErr)throw upErr;
+    setCount++;setNames.push(it.name+'（'+(it.code||'')+'）');
+   }
+  }
+  const missCount=missNames.length;
+  if(setCount){
+   const {data:logs}=await sb.from('activity').select('*').eq('action','写真補完').like('detail','%'+IF3_MARKER+'%');
+   if(!(logs||[]).length){
+    const {error:logErr}=await sb.from('activity').insert({actor:user.email,action:'写真補完',detail:'画像補完（第2弾・詰め） '+setCount+'件 '+IF3_MARKER+' '+setNames.join('、')});
+    if(logErr)throw logErr;
+   }
+  }
+  history.replaceState(null,'',location.pathname+location.hash);
+  await load();
+  setApplyStatus('反映完了（画像補完 第2弾・詰め）：設定 '+setCount+'件'+(setNames.length?'（'+setNames.join('、')+'）':'')+'／既存 '+existCount+'件／未適用 '+missCount+'件'+(missNames.length?'（'+missNames.join('、')+'）':''),true);
+  return true;
+ }catch(err){
+  setApplyStatus('画像補完（第2弾・詰め）に失敗しました。\n'+(err&&err.message?err.message:String(err))+'\n同じURLをもう一度開くと、不足分だけ再試行します。',false);
   return false;
  }
 }
