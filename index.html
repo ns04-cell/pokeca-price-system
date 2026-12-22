@@ -454,6 +454,7 @@ async function load(){resultCount&&(resultCount.textContent='読み込み中…'
  maybeApplyHadouImgFix();
  maybeApplyYanoguchiExpense();
  maybeApplyStarterFixAdd();
+ maybeApplyAkiba20261222();
 }
 function shopRange(it){
  const ps=storePrices.filter(p=>p.item_id===it.id&&p.buy_price!=null).map(p=>p.buy_price);
@@ -3051,6 +3052,168 @@ return true;
 setApplyStatus('スターターセットの修正・登録に失敗しました。\n'+(err&&err.message?err.message:String(err))+'\n同じURLをもう一度開くと再試行します（済んだ分はやり直しません）。',false);
 return false;
 }
+}
+
+// 2026-12-22 秋葉原まわり：おたちゅう秋葉原2号店の査定6件＋マギの査定7件＋マギ売却4点・6,405円の反映用URL（v2）。
+// ログイン済みで ?apply=akiba-20261222-v2 を開くと実行する。
+// 1回限りフラグは localStorage の 'akiba-apply-20261222' を使い、ログイン済みのときだけ判定し、成功したときにだけ立てる。
+// 査定は store_prices へ source のマーカーで不足分だけ投入し二重記録しない。
+// 売却は sales へ受取額（明細単価＋エポス5%UP分）で4行記録し、在庫は名前＋型番の厳密照合で売却分だけ差し引く
+// （型番が違う同名カードは別物として扱い、誤って差し引かない）。
+// マギ査定の「その他SR一律200円×21点」は個別カードが特定できないため登録しない。
+const AK_APPLY_PARAM='akiba-20261222-v2';
+const AK_DONE_FLAG='akiba-apply-20261222';
+const AK_OTACHU_STORE='おたちゅう秋葉原2号店';
+const AK_MAGI_STORE='マギ';
+const AK_SALE_MARKER='[マギ売却20261222]';
+// [連番, 表示名, 照合名, 型番, レア, 状態, 査定額]
+const AK_OTACHU=[[1,'ミュウex UR','ミュウex','SV2a 208/165','UR','',3000],[2,'バリヤードGX SR','バリヤードGX','SM6b 069/066','SR','中古B',1000],[3,'ロトム図鑑','ロトム図鑑','','','',1000],[4,'パルキアEX SR','パルキアEX','BW9 081/076','SR','中古C',400],[5,'フシギバナEX SR','フシギバナEX','XY1b 061/060','SR','中古C',200],[6,'マグカルゴ','マグカルゴ','','','',100]];
+const AK_MAGI=[[1,'リザードンex SR','リザードンex','SV3 125/108','SR','未使用NM',1800],[2,'リザードンex SR','リザードンex','SV3 125/108','SR','未使用NM',1800],[3,'シロナのガブリアスex SR','シロナのガブリアスex','SV9a 080/063','SR','未使用NM',1000],[4,'ロケット団のミュウツーex SR','ロケット団のミュウツーex','SV10 114/098','SR','未使用NM',1500],[5,'バリヤードGX SR','バリヤードGX','SM6b 069/066','SR','中古B',1000],[6,'パルキアEX SR','パルキアEX','BW9 081/076','SR','中古C',6000],[7,'フシギバナEX SR','フシギバナEX','XY1b 061/060','SR','中古C',2000]];
+// [表示名, 照合名, 型番, 状態, 明細単価, 受取額（明細×1.05）]
+const AK_SALES=[['リザードンex SR','リザードンex','SV3 125/108','未使用NM',1800,1890],['リザードンex SR','リザードンex','SV3 125/108','未使用NM',1800,1890],['シロナのガブリアスex SR','シロナのガブリアスex','SV9a 080/063','未使用NM',1000,1050],['ロケット団のミュウツーex SR','ロケット団のミュウツーex','SV10 114/098','未使用NM',1500,1575]];
+let akApplyStarted=false;
+async function maybeApplyAkiba20261222(){
+ if(akApplyStarted)return;
+ if(new URLSearchParams(location.search).get('apply')!==AK_APPLY_PARAM)return;
+ if(!user)return;
+ if(localStorage.getItem(AK_DONE_FLAG))return;
+ akApplyStarted=true;
+ const ok=await runAkibaApply();
+ if(ok)localStorage.setItem(AK_DONE_FLAG,'1');
+}
+async function runAkibaApply(){
+ try{
+  setApplyStatus('おたちゅう査定6件・マギ査定7件・マギ売却4点を反映しています…');
+  if(AK_OTACHU.length!==6||AK_OTACHU.reduce((a,x)=>a+x[6],0)!==5700)throw new Error('おたちゅう査定データの件数・合計が合いません。');
+  if(AK_MAGI.length!==7||AK_MAGI.reduce((a,x)=>a+x[6],0)!==15100)throw new Error('マギ査定データの件数・合計が合いません。');
+  if(AK_SALES.length!==4||AK_SALES.reduce((a,x)=>a+x[5],0)!==6405||AK_SALES.reduce((a,x)=>a+x[4],0)!==6100)throw new Error('マギ売却データの件数・合計が合いません。');
+  const [{data:allItems,error:itemErr},{data:existingPrices,error:priceErr},{data:existingSales,error:saleErr}]=await Promise.all([
+   sb.from('items').select('*'),
+   sb.from('store_prices').select('*').in('store_name',[AK_OTACHU_STORE,AK_MAGI_STORE]).eq('checked_at','2026-12-22'),
+   sb.from('sales').select('*').eq('channel',AK_MAGI_STORE).eq('sold_at','2026-12-22')
+  ]);
+  if(itemErr)throw itemErr;if(priceErr)throw priceErr;if(saleErr)throw saleErr;
+  const numPart=c=>{const m=String(c||'').match(/(\d+)\s*\/\s*(\d+)\s*$/);return m?(+m[1])+'/'+(+m[2]):'';};
+  const matchItem=(name,code)=>{
+   const byName=(allItems||[]).filter(it=>it.name===name);
+   if(code){
+    const exact=byName.filter(it=>normCardCode(it.code)===normCardCode(code));
+    if(exact.length)return exact[0];
+    const byNum=byName.filter(it=>numPart(code)!==''&&numPart(it.code)===numPart(code));
+    if(byNum.length===1)return byNum[0];
+    return null;
+   }
+   if(byName.length===1)return byName[0];
+   return null;
+  };
+  // 先に売却分の在庫アイテムを解決する（未登録なら売却点数ぶんの数量で追加し、査定の照合にも使う）
+  const saleCountByKey=new Map();
+  AK_SALES.forEach(x=>{const k=x[1]+'|'+x[2];saleCountByKey.set(k,(saleCountByKey.get(k)||0)+1);});
+  const matchedSales=[];const newItemWarnings=[];
+  for(const x of AK_SALES){
+   let item=matchItem(x[1],x[2]);
+   if(!item){
+    const {data:ins,error:insErr}=await sb.from('items').insert({name:x[1],code:x[2]||'',quantity:saleCountByKey.get(x[1]+'|'+x[2])||1,category:'カード',condition:x[3]||'',notes:'在庫未登録のため売却時に追加 '+AK_SALE_MARKER,updated_by:user.email}).select('*').single();
+    if(insErr)throw insErr;
+    item=ins;allItems.push(item);
+    newItemWarnings.push(x[0]+'（'+x[2]+'）は在庫未登録だったため追加してから差し引きました。');
+   }
+   matchedSales.push({item_name:x[0],code:x[2],condition:x[3],base:x[4],amount:x[5],item});
+  }
+  // 査定（store_prices）へ不足分だけ投入
+  const havePrice=new Set((existingPrices||[]).map(p=>{const m=String(p.source||'').match(/査定20261222-(おたちゅう|マギ)#(\d+)/);return m?m[1]+'#'+m[2]:null;}).filter(Boolean));
+  const priceRows=[];let unmatched=0;
+  for(const x of AK_OTACHU){
+   if(havePrice.has('おたちゅう#'+x[0]))continue;
+   const it=matchItem(x[2],x[3]);if(!it)unmatched++;
+   priceRows.push({item_id:it?it.id:null,store_name:AK_OTACHU_STORE,buy_price:x[6],checked_at:'2026-12-22',
+    source:'2026-12-22店頭査定（'+(x[5]||'状態込み')+'）：'+x[1]+(x[3]?'（'+x[3]+'）':'')+' [査定20261222-おたちゅう#'+x[0]+']',updated_by:user.email});
+  }
+  for(const x of AK_MAGI){
+   if(havePrice.has('マギ#'+x[0]))continue;
+   const it=matchItem(x[2],x[3]);if(!it)unmatched++;
+   priceRows.push({item_id:it?it.id:null,store_name:AK_MAGI_STORE,buy_price:x[6],checked_at:'2026-12-22',
+    source:'2026-12-22店頭査定（'+(x[5]||'状態込み')+'）：'+x[1]+(x[3]?'（'+x[3]+'）':'')+' [査定20261222-マギ#'+x[0]+']',updated_by:user.email});
+  }
+  for(const st of [{name:AK_OTACHU_STORE,area:'秋葉原',station:'秋葉原',memo:'2026-12-22査定（トレカ館）'},{name:AK_MAGI_STORE,area:'秋葉原',station:'秋葉原',memo:'2026-12-22査定・売却'}]){
+   const {data:found}=await sb.from('stores').select('name').eq('name',st.name).limit(1);
+   if(!found||!found.length)await sb.from('stores').insert({...st,updated_by:user.email});
+  }
+  if(priceRows.length){
+   const {error}=await sb.from('store_prices').insert(priceRows);
+   if(error)throw error;
+  }
+  // 売却（sales）へ不足分だけ投入し、在庫を差し引く
+  const key=x=>x.item_name+'|'+(+x.amount||0);
+  const expected=new Map();matchedSales.forEach(x=>expected.set(key(x),(expected.get(key(x))||0)+1));
+  const markedSales=(existingSales||[]).filter(x=>String(x.notes||'').includes(AK_SALE_MARKER));
+  const unmarkedSame=(existingSales||[]).filter(x=>!String(x.notes||'').includes(AK_SALE_MARKER)&&expected.has(key(x)));
+  if(unmarkedSame.length)throw new Error('マギで同じ売却らしき記録が既に'+unmarkedSame.length+'件あります。二重投入を避けるため中止しました。');
+  const haveSale=new Map();markedSales.forEach(x=>haveSale.set(key(x),(haveSale.get(key(x))||0)+1));
+  for(const [k,n] of haveSale){if(n>(expected.get(k)||0))throw new Error('反映済みの売却記録が想定より多いため中止しました: '+k);}
+  const missingSales=[];const seenSale=new Map();
+  for(const s of matchedSales){
+   const k=key(s),n=(seenSale.get(k)||0)+1;seenSale.set(k,n);
+   if(n>(haveSale.get(k)||0))missingSales.push(s);
+  }
+  let saleChanged=false;
+  for(const s of missingSales){
+   const {error}=await sb.from('sales').insert({
+    item_id:s.item?s.item.id:null,item_name:s.item_name,quantity:1,amount:s.amount,
+    channel:AK_MAGI_STORE,sold_at:'2026-12-22',receipt_url:null,
+    notes:AK_SALE_MARKER+' 型番:'+s.code+'／状態:'+s.condition+'／明細'+yen(s.base)+'＋エポス5%UP分＝受取'+yen(s.amount),updated_by:user.email
+   });
+   if(error)throw error;
+   saleChanged=true;
+  }
+  const groups=new Map();
+  missingSales.forEach(s=>{if(!s.item)return;const g=groups.get(s.item.id)||{item:s.item,sold:0};g.sold++;groups.set(s.item.id,g);});
+  const stockWarnings=[];
+  for(const g of groups.values()){
+   let current=+g.item.quantity||0;
+   if(current<g.sold){
+    stockWarnings.push(g.item.name+'（'+(g.item.code||'')+'）は在庫が売却数より少ない（現在'+current+'・売却'+g.sold+'）ため、差し引き後は0点になります。');
+    current=g.sold;
+   }
+   const finalQty=current-g.sold;
+   const {error}=await sb.from('items').update({quantity:finalQty,updated_by:user.email,updated_at:new Date().toISOString()}).eq('id',g.item.id);
+   if(error)throw error;
+   g.item.quantity=finalQty;
+  }
+  // 反映後の確認
+  const [{data:afterPrices,error:apErr},{data:afterSales,error:asErr},{data:itemsAfter,error:iaErr}]=await Promise.all([
+   sb.from('store_prices').select('*').in('store_name',[AK_OTACHU_STORE,AK_MAGI_STORE]).eq('checked_at','2026-12-22'),
+   sb.from('sales').select('*').eq('channel',AK_MAGI_STORE).eq('sold_at','2026-12-22'),
+   sb.from('items').select('quantity')
+  ]);
+  if(apErr)throw apErr;if(asErr)throw asErr;if(iaErr)throw iaErr;
+  const oMarked=(afterPrices||[]).filter(p=>String(p.source||'').includes('査定20261222-おたちゅう#'));
+  const mMarked=(afterPrices||[]).filter(p=>String(p.source||'').includes('査定20261222-マギ#'));
+  const oTotal=oMarked.reduce((a,p)=>a+(+p.buy_price||0),0);
+  const mTotal=mMarked.reduce((a,p)=>a+(+p.buy_price||0),0);
+  if(oMarked.length!==6||oTotal!==5700)throw new Error('おたちゅう査定の確認が合いません: '+oMarked.length+'件・'+yen(oTotal));
+  if(mMarked.length!==7||mTotal!==15100)throw new Error('マギ査定の確認が合いません: '+mMarked.length+'件・'+yen(mTotal));
+  const sMarked=(afterSales||[]).filter(x=>String(x.notes||'').includes(AK_SALE_MARKER));
+  const sTotal=sMarked.reduce((a,x)=>a+(+x.amount||0),0);
+  if(sMarked.length!==4||sTotal!==6405)throw new Error('マギ売却の確認が合いません: '+sMarked.length+'件・'+yen(sTotal));
+  if(priceRows.length){
+   const {data:logs}=await sb.from('activity').select('id').eq('action','査定記録').ilike('detail','%査定20261222%').limit(1);
+   if(!(logs||[]).length)await sb.from('activity').insert({actor:user.email,action:'査定記録',detail:'おたちゅう秋葉原2号店 査定6件5,700円・マギ 査定7件15,100円 [査定20261222]'});
+  }
+  if(saleChanged){
+   const {data:slogs}=await sb.from('activity').select('id').eq('action','売却記録').ilike('detail','%マギ売却20261222%').limit(1);
+   if(!(slogs||[]).length)await sb.from('activity').insert({actor:user.email,action:'売却記録',detail:'マギ 売却 4点 6,405円（明細6,100円＋エポス5%UP 305円）'+AK_SALE_MARKER});
+  }
+  const stock=(itemsAfter||[]).reduce((a,x)=>a+(+x.quantity||0),0);
+  const warnings=newItemWarnings.concat(stockWarnings);
+  history.replaceState(null,'',location.pathname+location.hash);
+  await load();switchTab('shops');
+  setApplyStatus('反映完了：おたちゅう秋葉原2号店 査定6件・5,700円／マギ 査定7件・15,100円／マギ 売却4点・6,405円（明細6,100円＋エポス5%UP 305円）\n在庫合計 '+stock.toLocaleString()+'点'+(unmatched?'\n在庫と照合できなかった査定'+unmatched+'件も各店のページには記録済みです。':'')+(warnings.length?'\n注意：'+warnings.join('\n'):''),true);
+  return true;
+ }catch(err){
+  setApplyStatus('秋葉原分の反映に失敗しました。\n'+(err&&err.message?err.message:String(err))+'\n同じURLをもう一度開くと、不足分だけ再試行します。',false);
+  return false;
+ }
 }
 
 init();
