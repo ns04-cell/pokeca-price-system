@@ -455,6 +455,7 @@ async function load(){resultCount&&(resultCount.textContent='読み込み中…'
  maybeApplyYanoguchiExpense();
  maybeApplyStarterFixAdd();
  maybeApplyAkiba20261222();
+ maybeApplyHachiojiAppraisal1209();
 }
 function shopRange(it){
  const ps=storePrices.filter(p=>p.item_id===it.id&&p.buy_price!=null).map(p=>p.buy_price);
@@ -3213,6 +3214,153 @@ async function runAkibaApply(){
  }catch(err){
   setApplyStatus('秋葉原分の反映に失敗しました。\n'+(err&&err.message?err.message:String(err))+'\n同じURLをもう一度開くと、不足分だけ再試行します。',false);
   return false;
+ }
+}
+
+
+// 2026-12-09 フルコンプ八王子本店 査定72件（単価合計845,700円）の反映用URL。
+// 各カードの比較表に「フルコンプ八王子 12/09」として引用されていた金額を、12/09時点の実査定額として登録する。
+// ログイン済みで ?apply=hachioji-appraisal-20261209-v1 を開くと実行する。
+// 冪等：source のマーカー [査定20261209-八王子#N] で不足分だけ投入し二重記録しない。
+// 念のため、別名義（フルコンプ PLAYERS CENTER 八王子本店）を含む 2026-12-09 の既存記録に
+// 同一カード・同一金額がある場合も、その分は投入しない。
+const HJ1209_APPLY_PARAM='hachioji-appraisal-20261209-v1';
+const HJ1209_STORE='フルコンプ八王子本店';
+const HJ1209_ALT_STORE='フルコンプ PLAYERS CENTER 八王子本店';
+const HJ1209_DATE='2026-12-09';
+// [連番, 表示名, 照合名, 型番, レア, 対象枚数, 単価]
+const HJ1209=[
+[1, "コイキング&ホエルオーGX SR", "コイキング&ホエルオーGX", "SM9 99/95", "SR", 1, 80000],
+[2, "ライチュウ&アローラライチュウGX SR", "ライチュウ&アローラライチュウGX", "SM10A 57/54", "SR", 1, 70000],
+[3, "トゲピー&ピィ&ププリンGX SR", "トゲピー&ピィ&ププリンGX", "SM12A 186/173", "SR", 1, 55000],
+[4, "リザードンex SAR", "リザードンex", "SV2A 201/165", "SAR", 1, 50000],
+[5, "カメックス&ポッチャマGX SR(SA)", "カメックス&ポッチャマGX", "SM11A 70/64", "SR", 1, 45000],
+[6, "ピカチュウ&ゼクロムGX HR", "ピカチュウ&ゼクロムGX", "SM9 112/95", "HR", 1, 35000],
+[7, "メガヤミラミ&バンギラスGX SR", "メガヤミラミ&バンギラスGX", "SM11 102/94", "SR", 1, 30000],
+[8, "シロナのガブリアスex SAR", "シロナのガブリアスex", "SV9A 87/63", "SAR", 1, 27000],
+[9, "ゲッコウガex SAR", "ゲッコウガex", "SV5A 90/66", "SAR", 1, 27000],
+[10, "メガゲンガーex SAR", "メガゲンガーex", "M2A 240/193", "SAR", 2, 25000],
+[11, "ゲンガー&ミミッキュGX SR", "ゲンガー&ミミッキュGX", "SM9 102/95", "SR", 1, 25000],
+[12, "デデンネGX SR", "デデンネGX", "SM12A 175/173", "SR", 1, 23000],
+[13, "ヒビキのホウオウex SAR", "ヒビキのホウオウex", "SV9A 86/63", "SAR", 1, 23000],
+[14, "リーリエのピッピex SAR", "リーリエのピッピex", "SV9 126/100", "SAR", 1, 16000],
+[15, "ラティアスex SAR", "ラティアスex", "SV7A 87/64", "SAR", 2, 16000],
+[16, "マーシャドー&カイリキーGX SR", "マーシャドー&カイリキーGX", "SM10 101/95", "SR", 1, 15000],
+[17, "ピカチュウex SAR", "ピカチュウex", "M2A 234/193", "SAR", 3, 15000],
+[18, "サーナイト&ニンフィアGX HR", "サーナイト&ニンフィアGX", "SM9A 67/55", "HR", 1, 15000],
+[19, "シロナ&カトレア SR", "シロナ&カトレア", "SM12 106/95", "SR", 1, 14000],
+[20, "フシギバナex SAR", "フシギバナex", "SV2A 200/165", "SAR", 1, 13000],
+[21, "ルチアのアピール SAR", "ルチアのアピール", "SV7A 91/64", "SAR", 1, 12000],
+[22, "コイキング AR", "コイキング", "SV1A 80/73", "AR", 1, 12000],
+[23, "メガカイリューex SAR", "メガカイリューex", "M2A 246/193", "SAR", 1, 12000],
+[24, "ロケット団のファイヤーex SAR", "ロケット団のファイヤーex", "SV10 124/98", "SAR", 1, 12000],
+[25, "トゲピー&ピィ&ププリンGX HR", "トゲピー&ピィ&ププリンGX", "SM12A 218/173", "HR", 1, 10000],
+[26, "イーブイ&カビゴンGX HR", "イーブイ&カビゴンGX", "SM9 115/95", "HR", 1, 10000],
+[27, "カメックス&ポッチャマGX HR", "カメックス&ポッチャマGX", "SM11A 76/64", "HR", 1, 8000],
+[28, "ミミッキュV CSR", "ミミッキュV", "S8B 233/184", "CSR", 2, 7000],
+[29, "メイのはげまし SAR", "メイのはげまし", "M3 115/80", "SAR", 1, 7000],
+[30, "ミュウex UR", "ミュウex", "SV2A 208/165", "UR", 1, 7000],
+[31, "エーフィ&デオキシスGX SR", "エーフィ&デオキシスGX", "SM12A 176/173", "SR", 1, 7000],
+[32, "ウツギ博士のレクチャー", "ウツギ博士のレクチャー", "SM8 102/95", "", 1, 7000],
+[33, "ミミッキュ CHR", "ミミッキュ", "SM11B 58/49", "CHR", 1, 6500],
+[34, "サザレ SAR", "サザレ", "SV5A 92/66", "SAR", 1, 6500],
+[35, "ミミッキュVMAX CSR", "ミミッキュVMAX", "S8B 234/184", "CSR", 1, 6000],
+[36, "ライチュウ&アローラライチュウGX HR", "ライチュウ&アローラライチュウGX", "SM10A 64/54", "HR", 1, 6000],
+[37, "トウコ SAR", "トウコ", "SV11W 173/86", "SAR", 1, 5500],
+[38, "エリカの招待 SAR", "エリカの招待", "SV2A 206/165", "SAR", 2, 5500],
+[39, "ロケット団のミュウツーex UR", "ロケット団のミュウツーex", "SV10 130/98", "UR", 1, 5000],
+[40, "パラソルおねえさん SAR", "パラソルおねえさん", "SV3A 89/62", "SAR", 1, 4500],
+[41, "セレビィ&フシギバナGX HR", "セレビィ&フシギバナGX", "SM9 110/95", "HR", 1, 4500],
+[42, "マツバの確信 SAR", "マツバの確信", "SV5K 97/71", "SAR", 1, 4500],
+[43, "ピカチュウex UR", "ピカチュウex", "SV8A 236/187", "UR", 1, 4500],
+[44, "ガブリアス&ギラティナGX SR", "ガブリアス&ギラティナGX", "SM10A 59/54", "SR", 1, 4000],
+[45, "アセロラの予感 SR", "アセロラの予感", "S8B 255/184", "SR", 1, 3500],
+[46, "Nの筋書き SAR", "Nの筋書き", "SV11B 173/86", "SAR", 1, 3500],
+[47, "ゲンガーex SR", "ゲンガーex", "SV5K 88/71", "SR", 1, 3500],
+[48, "マーシャドー&カイリキーGX HR", "マーシャドー&カイリキーGX", "SM10 110/95", "HR", 1, 3500],
+[49, "リーフィアVSTAR SAR", "リーフィアVSTAR", "S12A 210/172", "SAR", 1, 3000],
+[50, "シロナの覇気 SAR", "シロナの覇気", "S12A 239/172", "SAR", 1, 3000],
+[51, "ベルのまごころ SAR", "ベルのまごころ", "SV5M 97/71", "SAR", 1, 3000],
+[52, "タロ SAR", "タロ", "SV7 131/102", "SAR", 1, 3000],
+[53, "セレビィ&フシギバナGX SR", "セレビィ&フシギバナGX", "SM9 96/95", "SR", 1, 3000],
+[54, "ヒビキのホウオウex UR", "ヒビキのホウオウex", "SV9A 90/63", "UR", 1, 3000],
+[55, "ナンジャモ SR", "ナンジャモ", "SV2D 91/71", "SR", 2, 3000],
+[56, "ボーマンダex SAR", "ボーマンダex", "SV9 129/100", "SAR", 1, 2200],
+[57, "ウガツホムラex SAR", "ウガツホムラex", "SV5K 93/71", "SAR", 1, 2000],
+[58, "マリィのオーロンゲex SAR", "マリィのオーロンゲex", "M2A 243/193", "SAR", 1, 2000],
+[59, "ガチグマ アカツキex SAR", "ガチグマ アカツキex", "SV5A 91/66", "SAR", 1, 2000],
+[60, "メガリザードンXex MA", "メガリザードンXex", "M2A 223/193", "MA", 1, 2000],
+[61, "メガジガルデex SAR", "メガジガルデex", "M3 113/80", "SAR", 2, 1500],
+[62, "ヒカリ SAR", "ヒカリ", "M2 115/80", "SAR", 1, 1500],
+[63, "メガリザードンXex SR", "メガリザードンXex", "M2 94/80", "SR", 1, 1500],
+[64, "カナリィ SAR", "カナリィ", "M2A 248/193", "SAR", 1, 1400],
+[65, "メガズルズキンex SAR", "メガズルズキンex", "M2A 241/193", "SAR", 1, 600],
+[66, "ミツルの思いやり SAR", "ミツルの思いやり", "M1S 91/63", "SAR", 2, 300],
+[67, "ワンダーパッチ SR", "ワンダーパッチ", "M3 104/80", "SR", 1, 250],
+[68, "スグリ SAR", "スグリ", "SV8A 230/187", "SAR", 1, 250],
+[69, "パワープロテイン SR", "パワープロテイン", "M1L 81/63", "SR", 1, 50],
+[70, "ファイトゴング SR", "ファイトゴング", "M1L 82/63", "SR", 1, 50],
+[71, "活力の森 SR", "活力の森", "M3 109/80", "SR", 1, 50],
+[72, "プリズムタワー SR", "プリズムタワー", "M4 113/83", "SR", 1, 50]
+];
+let hj1209ApplyStarted=false;
+async function maybeApplyHachiojiAppraisal1209(){
+ if(hj1209ApplyStarted)return;
+ if(new URLSearchParams(location.search).get('apply')!==HJ1209_APPLY_PARAM)return;
+ if(!user)return;
+ hj1209ApplyStarted=true;
+ try{
+  setApplyStatus('フルコンプ八王子本店 2026-12-09査定72件を反映しています…');
+  if(HJ1209.length!==72||HJ1209.reduce((a,x)=>a+x[6],0)!==845700)throw new Error('査定データの件数・合計が合いません。');
+  const [{data:allItems,error:itemErr},{data:existingPrices,error:priceErr}]=await Promise.all([
+   sb.from('items').select('*'),
+   sb.from('store_prices').select('*').in('store_name',[HJ1209_STORE,HJ1209_ALT_STORE]).eq('checked_at',HJ1209_DATE)
+  ]);
+  if(itemErr)throw itemErr;if(priceErr)throw priceErr;
+  const numPart=c=>{const m=String(c||'').match(/(\d+)\s*\/\s*(\d+)\s*$/);return m?(+m[1])+'/'+(+m[2]):'';};
+  const matchItem=(name,code)=>{
+   const byName=(allItems||[]).filter(it=>it.name===name);
+   if(code){
+    const exact=byName.filter(it=>normCardCode(it.code)===normCardCode(code));
+    if(exact.length)return exact[0];
+    const byNum=byName.filter(it=>numPart(code)!==''&&numPart(it.code)===numPart(code));
+    if(byNum.length===1)return byNum[0];
+    return null;
+   }
+   if(byName.length===1)return byName[0];
+   return null;
+  };
+  const haveMarker=new Set((existingPrices||[]).map(p=>{const m=String(p.source||'').match(/査定20261209-八王子#(\d+)/);return m?+m[1]:null;}).filter(Boolean));
+  const priceRows=[];let skipped=0,unmatched=0,plannedCount=0,plannedTotal=0;
+  for(const x of HJ1209){
+   if(haveMarker.has(x[0])){skipped++;plannedCount++;plannedTotal+=x[6];continue;}
+   const it=matchItem(x[2],x[3]);
+   if(it&&(existingPrices||[]).some(p=>p.item_id===it.id&&(+p.buy_price||0)===x[6])){skipped++;continue;}
+   if(!it)unmatched++;
+   priceRows.push({item_id:it?it.id:null,store_name:HJ1209_STORE,buy_price:x[6],checked_at:HJ1209_DATE,
+    source:'2026-12-09店頭査定（単価・対象'+x[5]+'枚）：'+x[1]+'（'+x[3]+'） [査定20261209-八王子#'+x[0]+']',updated_by:user.email});
+   plannedCount++;plannedTotal+=x[6];
+  }
+  const {data:foundStore}=await sb.from('stores').select('name').eq('name',HJ1209_STORE).limit(1);
+  if(!foundStore||!foundStore.length)await sb.from('stores').insert({name:HJ1209_STORE,area:'八王子',station:'八王子',memo:'2026-12-09査定',updated_by:user.email});
+  for(let i=0;i<priceRows.length;i+=100){
+   const {error}=await sb.from('store_prices').insert(priceRows.slice(i,i+100));
+   if(error)throw error;
+  }
+  const {data:afterPrices,error:apErr}=await sb.from('store_prices').select('*').eq('store_name',HJ1209_STORE).eq('checked_at',HJ1209_DATE);
+  if(apErr)throw apErr;
+  const marked=(afterPrices||[]).filter(p=>/査定20261209-八王子#\d+/.test(String(p.source||'')));
+  const markedTotal=marked.reduce((a,p)=>a+(+p.buy_price||0),0);
+  if(marked.length!==plannedCount||markedTotal!==plannedTotal)throw new Error('反映後の確認が合いません: '+marked.length+'件・'+yen(markedTotal)+'（想定 '+plannedCount+'件・'+yen(plannedTotal)+'）');
+  if(priceRows.length){
+   const {data:logs}=await sb.from('activity').select('id').eq('action','査定記録').ilike('detail','%査定20261209-八王子%').limit(1);
+   if(!(logs||[]).length)await sb.from('activity').insert({actor:user.email,action:'査定記録',detail:'フルコンプ八王子本店 2026-12-09査定72件・単価合計845,700円 [査定20261209-八王子]'});
+  }
+  history.replaceState(null,'',location.pathname+location.hash);
+  await load();switchTab('shops');
+  setApplyStatus('反映完了：フルコンプ八王子本店 2026-12-09査定72件・単価合計 '+yen(plannedTotal)+'（今回投入 '+priceRows.length+'件）'+(skipped?'\n既に記録があった '+skipped+'件は二重に入れていません。':'')+(unmatched?'\n在庫と照合できなかった査定'+unmatched+'件も店舗ページには記録済みです。':''),true);
+ }catch(err){
+  setApplyStatus('八王子2026-12-09査定の反映に失敗しました。\n'+(err&&err.message?err.message:String(err))+'\n同じURLをもう一度開くと、不足分だけ再試行します。',false);
  }
 }
 
