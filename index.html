@@ -5623,6 +5623,142 @@ async function runImagesFill20261222(){
  }
 }
 
+// ===== 2026-12-23 画像補完第2弾apply（images-fill2-20261223-v1） =====
+// ログイン済みで ?apply=images-fill2-20261223-v1 を開くと実行する。
+// 第1弾（images-fill-20261222-v1）で画像が付かなかった在庫に、型番（セット＋番号/収録数）で
+// 一致を確認した画像だけを設定する。出典は晴れる屋2の商品画像（商品タイトルの〈番号/収録数〉[セット]
+// 表記で一致を確認）と TCGdex の公式スキャン（アセット取得可＋名前・型番を照合）。
+// 売上・査定・在庫数には一切触れない。画像が既にある行は変更しないため再実行しても安全（冪等）。
+// 照合は「型番（セット＋番号）一致」を優先し、セットが取れない行は「番号＋カード名」で照合する。
+// 候補が1件のときだけ設定し、結果は 設定／既存／未適用 の件数でバナー表示する。
+// フラグ 'pc-images-fill2-20261223' は成功時にだけ立てる。
+// ※メガゼラオラex（M4 096/081）は、TCGdex・晴れる屋2とも実在プリントと一致を確認できなかったため
+//   （M4の096はスピアーex）このマップには入れていない。要本人確認として残件にする。
+const IF2_APPLY_PARAM='images-fill2-20261223-v1';
+const IF2_MARKER='[画像補完20261223-2]';
+const IF2_DONE_FLAG='pc-images-fill2-20261223';
+const IF2_MAP=[
+["SM1S", 72, 60, "ロトム図鑑", "https://www.hareruya2.com/cdn/shop/products/ur072060sm1s-2-3700408.jpg"],
+["SM9", 112, 95, "ピカチュウ&ゼクロムGX", "https://www.hareruya2.com/cdn/shop/products/gxhr112095sm9-2-2287512.jpg"],
+["SM9", 115, 95, "イーブイ&カビゴンGX", "https://www.hareruya2.com/cdn/shop/products/gxhr115095sm9-2-3883141.jpg"],
+["M3", 114, 80, "ニャースex", "https://www.hareruya2.com/cdn/shop/files/WVZbVg0XpZay1ygRx2YBqfWfEvfIwAjRbrl9uaJR.webp"],
+["M6", 110, 76, "メガレックウザex", "https://www.hareruya2.com/cdn/shop/files/MwgYMWyrG8yn73qkAbE9laVSqsGYExdPz6rrfpxe.webp"],
+["M1L", 65, 63, "フシギソウ", "https://www.hareruya2.com/cdn/shop/files/VdJHteqQpr14trbEUk9K5dQgS2uFVzcQkDFGDHiC.webp"],
+["SV11B", 160, 86, "キュレムex", "https://www.hareruya2.com/cdn/shop/files/7NeNjIIsaRtUIWvJ1fWUyQJvu8VT8gi5tR3mPTst.webp"],
+["SV11W", 161, 86, "ケルディオex", "https://www.hareruya2.com/cdn/shop/files/acAk2alNsvzmB2hWx3tqmSVqDheAbMzhMuHe34tu.webp"],
+["SV11W", 163, 86, "サザンドラex", "https://www.hareruya2.com/cdn/shop/files/mfosHZtHTmk0ftd4qb20a7RaTaQmtIwiKIrMjv4e.webp"],
+["SV11B", 159, 86, "ジャローダex", "https://www.hareruya2.com/cdn/shop/files/sfUBgPPUiC2Bss8awWCYip9lUtR6cJvu4IhdMWmV.webp"],
+["SV11B", 163, 86, "ドリュウズex", "https://www.hareruya2.com/cdn/shop/files/Z2DR740twVzP18FV5oKPceREJYI8nKI7bbm7Xrjm.webp"],
+["SV11W", 164, 86, "バッフロンex", "https://www.hareruya2.com/cdn/shop/files/bABpUox64NLXI4wnclB9GmOmEkWObK4RO82uVVAr.webp"],
+["SV11W", 162, 86, "ブルンゲルex", "https://www.hareruya2.com/cdn/shop/files/NSAUsXSn6X1CoqA3xTYmz6RWevWDAvZ0JTYtETPC.webp"],
+["SV11B", 162, 86, "メロエッタex", "https://www.hareruya2.com/cdn/shop/files/32bWKKCqZX9DYbwzIg2dnq2wPjkJ0Q8CndopYLmK.webp"],
+["SV11W", 160, 86, "レシラムex", "https://www.hareruya2.com/cdn/shop/files/6pckvUIiVDXggRKM3vdVFnjgf9NGnSvWxZDlGsre.webp"],
+["S8b", 280, 184, "ミュウVMAX", "https://www.hareruya2.com/cdn/shop/products/vmaxur280184s8b-2-3416416.jpg"],
+["S8b", 279, 184, "ピカチュウVMAX", "https://www.hareruya2.com/cdn/shop/products/vmaxur279184s8b-2-4770415.jpg"],
+["M6a", 134, 103, "ミュウツーex", "https://www.hareruya2.com/cdn/shop/files/RyzzeQgOXJjsS4G4cbEn9x0zJgek8TDUKDI995fS.webp"],
+["S4a", 330, 190, "ザマゼンタV", "https://www.hareruya2.com/cdn/shop/products/vur330190s4a-2-5742865.jpg"],
+["S6a", 92, 69, "ニンフィアVMAX", "https://www.hareruya2.com/cdn/shop/products/vmaxhr092069s6a-2-1321565.jpg"],
+["S3a", 86, 76, "マホイップVMAX", "https://www.hareruya2.com/cdn/shop/products/vmaxhr086076s3a-2-1075961.jpg"],
+["CP5", 19, 36, "メロエッタ", "https://www.hareruya2.com/cdn/shop/files/qesYyiiWRbdeRUtU8QAIMF5e0N3IZAC2RSEYRsJJ.jpg"],
+["XY3", 101, 96, "化石研究員", "https://www.hareruya2.com/cdn/shop/products/sr101096xy3-2-9816607.jpg"],
+["M2", 99, 80, "エンペルトex", "https://www.hareruya2.com/cdn/shop/files/i2TXOZeniIpbHIYas43OCTngfdFyrwrRBy3JEHnb.webp"],
+["M2", 97, 80, "ムウマージex", "https://www.hareruya2.com/cdn/shop/files/FqrbS8IAJtNor6hKfasWQvJtqituKZOZ61ZUHPXv.webp"],
+["M2", 96, 80, "ロトムex", "https://www.hareruya2.com/cdn/shop/files/rkr7pbh7hKVH4lmgI3KEOrqeL76AGbZvgK2X4XQK.webp"],
+["M3", 104, 80, "ワンダーパッチ", "https://www.hareruya2.com/cdn/shop/files/VQ4KyGRNMfqurBPTBkwm65T1MVuUUMDZ4W4oBq8W.webp"],
+["M2", 108, 80, "バトルコロシアム", "https://www.hareruya2.com/cdn/shop/files/hstYepJOl1vm1ThEnU90jQwFFe9iWxDAqFAr5QMv.webp"],
+["M2", 93, 80, "メガヘラクロスex", "https://www.hareruya2.com/cdn/shop/files/FfR10Wsuj0qEeGgNYVGoreVJVw4DJDIMItEA9q4m.webp"],
+["M2a", 234, 193, "ピカチュウex", "https://www.hareruya2.com/cdn/shop/files/n5NQBfClD1Y5BkSndW3hME9R1y1iY7qWYvTEA2vX.webp"],
+["M2a", 246, 193, "メガカイリューex", "https://www.hareruya2.com/cdn/shop/files/beYGiIN9ug9eWsSBtJEKRNRrAJfKoUxQC2ICYioV.webp"],
+["M2a", 240, 193, "メガゲンガーex", "https://www.hareruya2.com/cdn/shop/files/mjVjJTr902aiJF2CStFTiRuqlTAcmlvjuwcQF3p2.webp"],
+["M6a", 135, 103, "ミュウex", "https://www.hareruya2.com/cdn/shop/files/ACu1O2ema2S9WQGKlZKUm3gyloSut4hMGL7CAicJ.webp"],
+["M6a", 131, 103, "ゲンガーex", "https://www.hareruya2.com/cdn/shop/files/Yo1vIPy63XdgOkDOPPdJy6ZKFRXpWOQg1E8IEH54.webp"],
+["SV11B", 173, 86, "Nの筋書き", "https://www.hareruya2.com/cdn/shop/files/xAV1ZPkFpfRimJ6HNkKRsSHYKR6OTo0NAq46FTgd.webp"],
+["M3", 108, 80, "ユカリ", "https://www.hareruya2.com/cdn/shop/files/iD5xyMRSxdv0hGILDPeAeemOb6o81xMxhCoCul89.webp"],
+["M1L", 88, 63, "メガルカリオex", "https://www.hareruya2.com/cdn/shop/files/j4jOFWp5qi4MT2unlvzS3biHZqouoOhk3u9RXqqp.webp"],
+["M1L", 87, 63, "メガフシギバナex", "https://www.hareruya2.com/cdn/shop/files/9oeTkToNzk9mD22TBCAzuvOkpjeb6hUfm3eD3TFG.webp"],
+["M3", 113, 80, "メガジガルデex", "https://www.hareruya2.com/cdn/shop/files/zTAB2IffEiyhhcnUdLv5wtfL1Jm3mRtQ8ssIGVme.webp"],
+["M3", 115, 80, "メイのはげまし", "https://www.hareruya2.com/cdn/shop/files/WHAagYkQ8St0LBez5e7oZlA4ITVqcZT9usQTSXDq.webp"],
+["S1H", 69, 60, "モルペコVMAX", "https://www.hareruya2.com/cdn/shop/products/vmaxhr069060s1h-2-3674434.jpg"],
+["S3", 114, 100, "ボーマンダVMAX", "https://www.hareruya2.com/cdn/shop/products/vmaxhr114100s3-2-7763595.jpg"],
+["M2", 94, 80, "メガリザードンXex", "https://www.hareruya2.com/cdn/shop/files/JNYUlYAKi9ztItIWUSeo3bzGpv983qnUtjhs5QiD.webp"],
+["M2", 115, 80, "ヒカリ", "https://www.hareruya2.com/cdn/shop/files/VS1SF9kXTdzUaWHapVgeJrlk7mC3PpIcBEnbmadY.webp"],
+["SM9", 110, 95, "セレビィ&フシギバナGX", "https://www.hareruya2.com/cdn/shop/products/gxhr110095sm9-2-4657075.jpg"],
+["SM10a", 64, 54, "ライチュウ&アローラライチュウGX", "https://www.hareruya2.com/cdn/shop/products/gxhr064054sm10a-2-4285494.jpg"],
+["SM10a", 57, 54, "ライチュウ&アローラライチュウGX", "https://www.hareruya2.com/cdn/shop/products/gxsasr057054sm10a-2-3145643.jpg"],
+["SM10a", 59, 54, "ガブリアス&ギラティナGX", "https://www.hareruya2.com/cdn/shop/products/gxsr059054sm10a-2-5289001.jpg"],
+["SM11a", 76, 64, "カメックス&ポッチャマGX", "https://www.hareruya2.com/cdn/shop/products/gxhr076064sm11a-2-9786878.jpg"],
+["SM10", 110, 95, "マーシャドー&カイリキーGX", "https://www.hareruya2.com/cdn/shop/products/gxhr110095sm10-2-8711160.jpg"],
+["SM12a", 218, 173, "トゲピー&ピィ&ププリンGX", "https://www.hareruya2.com/cdn/shop/products/gxhr218173sm12a-2-8876107.jpg"],
+["SM9a", 67, 55, "サーナイト&ニンフィアGX", "https://www.hareruya2.com/cdn/shop/products/gxhr067055sm9a-2-1807684.jpg"],
+["MC", 765, 742, "リーリエのピッピex", "https://www.hareruya2.com/cdn/shop/files/7wo8NuJWt6CyPfynBBkCgy66wqzocbREgCD6OKUP.webp"],
+["M2", 109, 80, "イグニッションエネルギー", "https://www.hareruya2.com/cdn/shop/files/CvK84dUYxAiJlcFYWnPIjm98YSizMpmSKdDaAkse.webp"],
+["SV2a", 208, 165, "ミュウex", "https://assets.tcgdex.net/ja/SV/SV2a/208/low.webp"],
+["M4", 108, 83, "AZの安らぎ", "https://assets.tcgdex.net/ja/M/M4/108/low.webp"],
+["S4a", 304, 190, "ゴリランダーV", "https://assets.tcgdex.net/ja/S/S4a/304/low.webp"],
+["S4a", 305, 190, "ゴリランダーVMAX", "https://assets.tcgdex.net/ja/S/S4a/305/low.webp"],
+["S4a", 322, 190, "オーロンゲVMAX", "https://assets.tcgdex.net/ja/S/S4a/322/low.webp"],
+["S4a", 311, 190, "ラプラスV", "https://assets.tcgdex.net/ja/S/S4a/311/low.webp"],
+["S4a", 196, 190, "ボールガイ", "https://assets.tcgdex.net/ja/S/S4a/196/low.webp"],
+["S4a", 191, 190, "ウカッツ", "https://assets.tcgdex.net/ja/S/S4a/191/low.webp"],
+["S6a", 83, 69, "ニンフィアV", "https://assets.tcgdex.net/ja/S/S6a/083/low.webp"],
+["S7R", 77, 67, "サナ", "https://assets.tcgdex.net/ja/S/S7R/077/low.webp"],
+["S8a", 29, 28, "博士の研究", "https://assets.tcgdex.net/ja/S/S8a/029/low.webp"],
+["S10b", 87, 71, "キャンデラ", "https://assets.tcgdex.net/ja/S/S10b/087/low.webp"],
+["S10b", 84, 71, "ミュウツーVSTAR", "https://assets.tcgdex.net/ja/S/S10b/084/low.webp"],
+["S3a", 79, 76, "マホイップV", "https://assets.tcgdex.net/ja/S/S3a/079/low.webp"],
+];
+let if2ApplyStarted=false;
+async function maybeApplyImagesFill2_20261223(){
+ if(if2ApplyStarted)return;
+ if(new URLSearchParams(location.search).get('apply')!==IF2_APPLY_PARAM)return;
+ if(!user)return;
+ if(localStorage.getItem(IF2_DONE_FLAG))return;
+ if2ApplyStarted=true;
+ const ok=await runImagesFill2_20261223();
+ if(ok)localStorage.setItem(IF2_DONE_FLAG,'1');
+}
+async function runImagesFill2_20261223(){
+ try{
+  setApplyStatus('画像が無い在庫へ画像（第2弾）を設定しています…');
+  const {data:allItems,error}=await sb.from('items').select('*');
+  if(error)throw error;
+  let setCount=0,existCount=0,missCount=0;
+  const setNames=[],missNames=[];
+  for(const it of (allItems||[])){
+   const ck=codeKeyOf(it.code||'');
+   if(!ck)continue;
+   const parts=ck.split('/');
+   const n1=parseInt(parts[0],10),t1=parseInt(parts[1],10);
+   const rel=IF2_MAP.filter(e=>e[1]===n1&&e[2]===t1);
+   if(!rel.length)continue;
+   if(it.image_url){existCount++;continue;}
+   const cs=codeSetOf(it.code||'');
+   const nn=normCardName(it.name);
+   let cands=rel.filter(e=>(cs&&e[0].toUpperCase()===cs)||normCardName(e[3])===nn);
+   const setMatch=cands.filter(e=>cs&&e[0].toUpperCase()===cs);
+   if(setMatch.length)cands=setMatch;
+   if(cands.length!==1){missCount++;missNames.push(it.name+'（'+(it.code||'型番なし')+'・候補'+cands.length+'件）');continue;}
+   const {error:upErr}=await sb.from('items').update({image_url:cands[0][4],updated_by:user.email}).eq('id',it.id);
+   if(upErr)throw upErr;
+   setCount++;setNames.push(it.name+'（'+(it.code||'')+'）');
+  }
+  if(setCount){
+   const {data:logs}=await sb.from('activity').select('*').eq('action','写真補完').like('detail','%'+IF2_MARKER+'%');
+   if(!(logs||[]).length){
+    const {error:logErr}=await sb.from('activity').insert({actor:user.email,action:'写真補完',detail:'画像補完（第2弾） '+setCount+'件 '+IF2_MARKER+' '+setNames.join('、')});
+    if(logErr)throw logErr;
+   }
+  }
+  history.replaceState(null,'',location.pathname+location.hash);
+  await load();
+  setApplyStatus('反映完了（画像補完 第2弾）：設定 '+setCount+'件'+(setNames.length?'（'+setNames.join('、')+'）':'')+'／既存 '+existCount+'件／未適用 '+missCount+'件'+(missNames.length?'（'+missNames.join('、')+'）':''),true);
+  return true;
+ }catch(err){
+  setApplyStatus('画像補完（第2弾）に失敗しました。\n'+(err&&err.message?err.message:String(err))+'\n同じURLをもう一度開くと、不足分だけ再試行します。',false);
+  return false;
+ }
+}
+
 // ===== 2026-12-22夜 同定修正apply（identify-fix-20261222-v1） =====
 // 本人確認（2026-12-22 23:44〜23:45）に基づく同定情報の確定。売上・出費の金額には一切触れない（検算で一致を必須化）。
 //  1) おたちゅう査定#3「ロトム図鑑 1,000円」＝ロトム図鑑 UR（SM1S 072/060、コレクション サン）。
