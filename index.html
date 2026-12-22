@@ -486,6 +486,7 @@ async function load(){resultCount&&(resultCount.textContent='読み込み中…'
  maybeApplyCardwingsPurchase20261222();
  maybeApplyImagesFill20261222();
  maybeApplyIdentifyFix20261222();
+ maybeApplyGekkougaCodeFix20261222();
 }
 function shopRange(it){
  const ps=storePrices.filter(p=>p.item_id===it.id&&p.buy_price!=null).map(p=>p.buy_price);
@@ -5804,6 +5805,125 @@ async function maybeApplyIdentifyFix20261222(){
   }
  }catch(err){
   setApplyStatus('同定修正に失敗しました。\n'+(err&&err.message?err.message:String(err))+'\n同じURLをもう一度開くと、不足分だけ再試行します。',false);
+ }
+}
+
+// ===== 2026-12-22夜 型番補完apply（gekkouga-code-fix-20261222-v1） =====
+// 本人指摘「ゲッコウガに型番が入ってない」への対応。在庫（items）のゲッコウガ系行を全件点検し、
+// 型番が欠けている行に、記録ファイルと一意に照合できる場合のみ型番を補う。売上・出費・件数には一切触れない（検算で一致を必須化）。
+//  - ゲッコウガex（闘タイプのSAR）は SV5a 090/066 の1種のみ（本人確認 2026-12-22、現物スクショ提示済み）。最優先で確定する。
+//  - ゲッコウガGX は SM8b 216/150（SSR、記録上この1種のみ）。
+//  - メガゲッコウガex は M3 095/080 と M4 114/083 の2種が記録にあるため、型番なし行は一意に定まらず補わず報告に残す。
+//    （型番の数字が入っている行は表記の正規化のみ行う）
+// 冪等：正規形の型番が入っている行はスキップし、補完した行にはマーカー [型番補完20261222] を notes に残す。フラグは成功時にだけ立てる。
+const GKF_APPLY_PARAM='gekkouga-code-fix-20261222-v1';
+const GKF_MARKER='[型番補完20261222]';
+async function maybeApplyGekkougaCodeFix20261222(){
+ const p=new URLSearchParams(location.search);
+ if(p.get('apply')!==GKF_APPLY_PARAM)return;
+ if(localStorage.getItem('pokeca_apply_'+GKF_APPLY_PARAM))return;
+ applyStatusBox();
+ const R=[];const errs=[];const leftovers=[];
+ const say=t=>{if(t)R.push(t);setApplyStatus('型番補完を反映中…\n'+R.join('\n')+(errs.length?'\n⚠ エラー:\n'+errs.join('\n'):''),errs.length===0);};
+ const sec=async(name,fn)=>{try{await fn();}catch(e){errs.push(name+': '+(e&&e.message?e.message:String(e)));say('');}};
+ const numPair=c=>{const m=String(c||'').match(/(\d{1,3})\s*\/\s*(\d{2,3})/);return m?[parseInt(m[1],10),parseInt(m[2],10)]:null;};
+ const upd=async(row,patch)=>{const r=await sb.from('items').update({...patch,updated_by:user.email}).eq('id',row.id).select();if(r.error)throw new Error('items更新失敗: '+r.error.message);if(r.data&&r.data[0])Object.assign(row,r.data[0]);};
+ const appendNote=(notes,text)=>{const n=String(notes||'');if(n.includes(text))return n;return (n?n+'／':'')+text;};
+ const kindOf=name=>{
+  const n=String(name||'');
+  if(/メガゲッコウガ/.test(n))return 'mega';
+  if(/ゲッコウガGX/.test(n))return 'gx';
+  if(/ゲッコウガex/.test(n))return 'ex';
+  return 'other';
+ };
+ // numPairが target と一致すれば正規形へ統一、数字自体が無ければ fillCode を補完、それ以外は残件として報告する
+ const fixRow=async(it,target,fillCode,label)=>{
+  const np=numPair(it.code);
+  if(np&&np[0]===target[0]&&np[1]===target[1]){
+   if(it.code!==fillCode){await upd(it,{code:fillCode});say(it.name+': 型番表記を '+fillCode+' に統一（在庫'+it.quantity+'）');}
+   else say(it.name+': 型番 '+fillCode+' は登録済みのためスキップ');
+   return;
+  }
+  if(!np){
+   await upd(it,{code:fillCode,notes:appendNote(it.notes,'型番 '+fillCode+'（'+label+'、本人確認 2026-12-22） '+GKF_MARKER)});
+   say(it.name+': 型番が無かったため '+fillCode+' を補完（在庫'+it.quantity+'）');
+   return;
+  }
+  leftovers.push(it.name+'（現在の型番: '+(it.code||'なし')+'／在庫'+it.quantity+'）は記録の '+fillCode+' と数字が異なるため変更せず残しました');
+  say('⚠ '+it.name+': 型番「'+it.code+'」は記録（'+fillCode+'）と異なるため変更せず残しました');
+ };
+ try{
+  const salesTotal0=sales.reduce((s,x)=>s+(+x.amount||0),0);
+  const expTotal0=sales.filter(isExpense).reduce((s,x)=>s+(+x.amount||0),0);
+  const salesCount0=sales.length;
+  const itemsCount0=items.length;
+  say('修正前の確認: sales 合計 '+salesTotal0.toLocaleString()+'円 / 出費 '+expTotal0.toLocaleString()+'円 / sales '+salesCount0+'件 / 在庫 '+itemsCount0+'件（金額・件数は変更しません）');
+
+  const targets=items.filter(it=>/ゲッコウガ/.test(it.name||''));
+  say('ゲッコウガ系の在庫行: '+targets.length+'件');
+  targets.forEach(it=>say('・'+it.name+'（型番: '+(it.code||'なし')+'／在庫'+it.quantity+'）'));
+
+  await sec('ゲッコウガex SAR',async()=>{
+   const rows=targets.filter(it=>kindOf(it.name)==='ex');
+   if(!rows.length){say('ゲッコウガex の在庫行が見つかりません');return;}
+   for(const it of rows)await fixRow(it,[90,66],'SV5a 090/066','ゲッコウガex SAR・闘タイプ');
+  });
+
+  await sec('ゲッコウガGX',async()=>{
+   const rows=targets.filter(it=>kindOf(it.name)==='gx');
+   if(!rows.length){say('ゲッコウガGX の在庫行はありません');return;}
+   for(const it of rows)await fixRow(it,[216,150],'SM8b 216/150','ゲッコウガGX SSR');
+  });
+
+  await sec('メガゲッコウガex',async()=>{
+   const rows=targets.filter(it=>kindOf(it.name)==='mega');
+   if(!rows.length){say('メガゲッコウガex の在庫行はありません');return;}
+   for(const it of rows){
+    const np=numPair(it.code);
+    if(np&&np[0]===114&&np[1]===83){
+     if(it.code!=='M4 114/083'){await upd(it,{code:'M4 114/083'});say(it.name+': 型番表記を M4 114/083 に統一（在庫'+it.quantity+'）');}
+     else say(it.name+': 型番 M4 114/083 は登録済みのためスキップ');
+    }else if(np&&np[0]===95&&np[1]===80){
+     if(it.code!=='M3 095/080'){await upd(it,{code:'M3 095/080'});say(it.name+': 型番表記を M3 095/080 に統一（在庫'+it.quantity+'）');}
+     else say(it.name+': 型番 M3 095/080 は登録済みのためスキップ');
+    }else if(!np){
+     leftovers.push(it.name+'（型番なし／在庫'+it.quantity+'）は M3 095/080 と M4 114/083 の2種があり一意に定まらないため補わず残しました');
+     say('⚠ '+it.name+': 型番なし。メガゲッコウガex SAR は M3 095/080 と M4 114/083 の2種があるため、推測で入れず残しました（在庫'+it.quantity+'）');
+    }else{
+     leftovers.push(it.name+'（現在の型番: '+it.code+'／在庫'+it.quantity+'）は記録の2種（M3 095/080／M4 114/083）と異なるため変更せず残しました');
+     say('⚠ '+it.name+': 型番「'+it.code+'」は記録の2種と異なるため変更せず残しました');
+    }
+   }
+  });
+
+  await sec('その他のゲッコウガ行',async()=>{
+   const rows=targets.filter(it=>kindOf(it.name)==='other');
+   for(const it of rows){
+    if(!numPair(it.code)){
+     leftovers.push(it.name+'（型番なし／在庫'+it.quantity+'）は記録と一意に照合できないため補わず残しました');
+     say('⚠ '+it.name+': 型番なし。記録と一意に照合できないため補わず残しました');
+    }else{
+     say(it.name+': 型番 '+it.code+' は登録済みのためスキップ');
+    }
+   }
+  });
+
+  const salesTotal1=sales.reduce((s,x)=>s+(+x.amount||0),0);
+  const expTotal1=sales.filter(isExpense).reduce((s,x)=>s+(+x.amount||0),0);
+  say('検算: sales 合計 '+salesTotal0.toLocaleString()+'円 → '+salesTotal1.toLocaleString()+'円 / 出費 '+expTotal0.toLocaleString()+'円 → '+expTotal1.toLocaleString()+'円 / sales件数 '+salesCount0+' → '+sales.length+' / 在庫件数 '+itemsCount0+' → '+items.length+'（一致が必須）');
+  if(salesTotal1!==salesTotal0||expTotal1!==expTotal0||sales.length!==salesCount0||items.length!==itemsCount0)errs.push('金額・件数の検算が一致しません');
+  if(leftovers.length)say('残した行: '+leftovers.join(' ／ '));
+  await log('型番補完apply ゲッコウガ 2026-12-22',R.join(' ／ ').slice(0,1800));
+  if(errs.length===0){
+   localStorage.setItem('pokeca_apply_'+GKF_APPLY_PARAM,'done');
+   history.replaceState(null,'',location.pathname+location.hash);
+   await load();
+   setApplyStatus('型番補完が完了しました。\n'+R.join('\n'),true);
+  }else{
+   setApplyStatus('型番補完でエラーがありました。同じURLをもう一度開くと不足分だけ再試行します。\n'+R.join('\n')+'\n⚠ '+errs.join('\n'),false);
+  }
+ }catch(err){
+  setApplyStatus('型番補完に失敗しました。\n'+(err&&err.message?err.message:String(err))+'\n同じURLをもう一度開くと、不足分だけ再試行します。',false);
  }
 }
 
