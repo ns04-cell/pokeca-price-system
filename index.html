@@ -457,6 +457,7 @@ async function load(){resultCount&&(resultCount.textContent='読み込み中…'
  maybeApplyAkiba20261222();
  maybeApplyHachiojiAppraisal1209();
  maybeApplyAkibaShinjukuExpense();
+ maybeApplySnkrdunkSale20261222();
 }
 function shopRange(it){
  const ps=storePrices.filter(p=>p.item_id===it.id&&p.buy_price!=null).map(p=>p.buy_price);
@@ -3416,6 +3417,175 @@ return true;
 setApplyStatus('電車代の出費登録に失敗しました。\n'+(err&&err.message?err.message:String(err))+'\n同じURLをもう一度開くと、不足分だけ再試行します。',false);
 return false;
 }
+}
+
+
+// 2026-12-22 スニダントレカ秋葉原店：査定17件・169,300円＋売却109点・238,300円（個別17点＋SARまとめ92点）の反映用URL。
+// ログイン済みで ?apply=snkrdunk-sale-20261222-v1 を開くと実行する。
+// 1回限りフラグは localStorage の 'snkrdunk-apply-20261222' を使い、ログイン済みのときだけ判定し、成功したときにだけ立てる。
+// 査定は store_prices へ source のマーカーで不足分だけ投入し二重記録しない。
+// 売却は sales へ個別17点を1点ずつ記録して在庫を名前＋型番の厳密照合で差し引く。
+// SARまとめ92点（750円×92点＝69,000円）は個別カードが特定できないため、sales に「SARまとめ」1レコード（数量92）で記録し、在庫差し引きはしない。
+// 「ストエメ」6,800円はカード名が未特定のため、そのままの表記で登録し notes に未特定と明記する。
+const SN_APPLY_PARAM='snkrdunk-sale-20261222-v1';
+const SN_DONE_FLAG='snkrdunk-apply-20261222';
+const SN_STORE='スニダントレカ秋葉原店';
+const SN_SALE_MARKER='[スニダン売却20261222]';
+// [連番, 表示名, 照合名, 型番, レア, 状態, 査定額（＝受取額）, 補足]
+const SN_LIST=[[1,'ゲンガー&ミミッキュGX SR','ゲンガー&ミミッキュGX','SM9 102/095','SR','',22000,''],[2,'コイキング&ホエルオーGX SR[SA]','コイキング&ホエルオーGX','SM9 099/095','SR','',72000,''],[3,'メガゲッコウガex SAR','メガゲッコウガex','M3 095/080','SAR','',15000,''],[4,'デデンネGX SR','デデンネGX','SM12a 200/173','SR','',7000,'SA版想定（版は未確認）'],[5,'エリカの招待 SAR','エリカの招待','SV2a 206/165','SAR','',2000,''],[6,'デオキシスVMAX SAR','デオキシスVMAX','S12a 222/172','SAR','',2000,''],[7,'デオキシスVSTAR SAR','デオキシスVSTAR','S12a 223/172','SAR','',2500,''],[8,'ニンフィアV SR','ニンフィアV','','SR','',7000,'イーブイヒーローズ（型番未確認）'],[9,'ストエメ','ストエメ','','','',6800,'カード名未特定'],[10,'ユウリ SR PSA10','ユウリ','S8b 276/184','SR','',16000,'PSA10'],[11,'ヤドン&コダックGX RR','ヤドン&コダックGX','','RR','',4000,'型番未確認'],[12,'ミミッキュ CHR','ミミッキュ','SM11b 058/049','CHR','',3000,''],[13,'メロエッタ','メロエッタ','CP5 019/036','','',2000,''],[14,'エンテイV SAR','エンテイV','S12a 213/172','SAR','',2000,''],[15,'タロ SAR','タロ','SV7 131/102','SAR','',2000,''],[16,'デカヌチャンex SAR','デカヌチャンex','','SAR','',2000,'型番未確認'],[17,'スカル団のしたっぱ SR','スカル団のしたっぱ','','SR','',2000,'型番未確認']];
+const SN_BUNDLE={item_name:'SARまとめ',quantity:92,unit:750,amount:69000};
+let snApplyStarted=false;
+async function maybeApplySnkrdunkSale20261222(){
+ if(snApplyStarted)return;
+ if(new URLSearchParams(location.search).get('apply')!==SN_APPLY_PARAM)return;
+ if(!user)return;
+ if(localStorage.getItem(SN_DONE_FLAG))return;
+ snApplyStarted=true;
+ const ok=await runSnkrdunkApply();
+ if(ok)localStorage.setItem(SN_DONE_FLAG,'1');
+}
+async function runSnkrdunkApply(){
+ try{
+  setApplyStatus('スニダントレカ秋葉原店の査定17件・売却109点を反映しています…');
+  if(SN_LIST.length!==17||SN_LIST.reduce((a,x)=>a+x[6],0)!==169300)throw new Error('スニダン個別データの件数・合計が合いません。');
+  if(SN_BUNDLE.unit*SN_BUNDLE.quantity!==SN_BUNDLE.amount)throw new Error('SARまとめの計算が合いません。');
+  if(169300+SN_BUNDLE.amount!==238300)throw new Error('売却合計が238,300円に合いません。');
+  const [{data:allItems,error:itemErr},{data:existingPrices,error:priceErr},{data:existingSales,error:saleErr}]=await Promise.all([
+   sb.from('items').select('*'),
+   sb.from('store_prices').select('*').eq('store_name',SN_STORE).eq('checked_at','2026-12-22'),
+   sb.from('sales').select('*').eq('channel',SN_STORE).eq('sold_at','2026-12-22')
+  ]);
+  if(itemErr)throw itemErr;if(priceErr)throw priceErr;if(saleErr)throw saleErr;
+  const numPart=c=>{const m=String(c||'').match(/(\d+)\s*\/\s*(\d+)\s*$/);return m?(+m[1])+'/'+(+m[2]):'';};
+  const matchItem=(name,code)=>{
+   const byName=(allItems||[]).filter(it=>it.name===name);
+   if(code){
+    const exact=byName.filter(it=>normCardCode(it.code)===normCardCode(code));
+    if(exact.length)return exact[0];
+    const byNum=byName.filter(it=>numPart(code)!==''&&numPart(it.code)===numPart(code));
+    if(byNum.length===1)return byNum[0];
+    return null;
+   }
+   if(byName.length===1)return byName[0];
+   return null;
+  };
+  // 先に売却分の在庫アイテムを解決する（未登録なら売却点数ぶんの数量で追加し、査定の照合にも使う）
+  const saleCountByKey=new Map();
+  SN_LIST.forEach(x=>{const k=x[2]+'|'+x[3];saleCountByKey.set(k,(saleCountByKey.get(k)||0)+1);});
+  const matchedSales=[];const newItemWarnings=[];
+  for(const x of SN_LIST){
+   let item=matchItem(x[2],x[3]);
+   if(!item){
+    const {data:ins,error:insErr}=await sb.from('items').insert({name:x[2],code:x[3]||'',quantity:saleCountByKey.get(x[2]+'|'+x[3])||1,category:'カード',condition:x[5]||'',notes:'在庫未登録のため売却時に追加 '+SN_SALE_MARKER,updated_by:user.email}).select('*').single();
+    if(insErr)throw insErr;
+    item=ins;allItems.push(item);
+    newItemWarnings.push(x[1]+'（'+(x[3]||'型番未確認')+'）は在庫未登録だったため追加してから差し引きました。');
+   }
+   matchedSales.push({item_name:x[1],code:x[3],note:x[7],amount:x[6],item});
+  }
+  // 査定（store_prices）へ不足分だけ投入
+  const havePrice=new Set((existingPrices||[]).map(p=>{const m=String(p.source||'').match(/査定20261222-スニダン#(\d+)/);return m?+m[1]:null;}).filter(Boolean));
+  const priceRows=[];let unmatched=0;
+  for(const x of SN_LIST){
+   if(havePrice.has(x[0]))continue;
+   const it=matchItem(x[2],x[3]);if(!it)unmatched++;
+   priceRows.push({item_id:it?it.id:null,store_name:SN_STORE,buy_price:x[6],checked_at:'2026-12-22',
+    source:'2026-12-22店頭査定：'+x[1]+(x[3]?'（'+x[3]+'）':'')+(x[7]?' ※'+x[7]:'')+' [査定20261222-スニダン#'+x[0]+']',updated_by:user.email});
+  }
+  const {data:foundStore}=await sb.from('stores').select('name').eq('name',SN_STORE).limit(1);
+  if(!foundStore||!foundStore.length)await sb.from('stores').insert({name:SN_STORE,area:'秋葉原',station:'秋葉原',memo:'2026-12-22査定・売却',updated_by:user.email});
+  if(priceRows.length){
+   const {error}=await sb.from('store_prices').insert(priceRows);
+   if(error)throw error;
+  }
+  // 売却（sales）へ不足分だけ投入し、在庫を差し引く（SARまとめは在庫差し引きなし）
+  const key=x=>x.item_name+'|'+(+x.amount||0);
+  const expected=new Map();matchedSales.forEach(x=>expected.set(key(x),(expected.get(key(x))||0)+1));
+  expected.set(SN_BUNDLE.item_name+'|'+SN_BUNDLE.amount,1);
+  const markedSales=(existingSales||[]).filter(x=>String(x.notes||'').includes(SN_SALE_MARKER));
+  const unmarkedSame=(existingSales||[]).filter(x=>!String(x.notes||'').includes(SN_SALE_MARKER)&&expected.has(key(x)));
+  if(unmarkedSame.length)throw new Error('スニダンで同じ売却らしき記録が既に'+unmarkedSame.length+'件あります。二重投入を避けるため中止しました。');
+  const haveSale=new Map();markedSales.forEach(x=>haveSale.set(key(x),(haveSale.get(key(x))||0)+1));
+  for(const [k,n] of haveSale){if(n>(expected.get(k)||0))throw new Error('反映済みの売却記録が想定より多いため中止しました: '+k);}
+  const missingSales=[];const seenSale=new Map();
+  for(const s of matchedSales){
+   const k=key(s),n=(seenSale.get(k)||0)+1;seenSale.set(k,n);
+   if(n>(haveSale.get(k)||0))missingSales.push(s);
+  }
+  let saleChanged=false;
+  for(const s of missingSales){
+   const {error}=await sb.from('sales').insert({
+    item_id:s.item?s.item.id:null,item_name:s.item_name,quantity:1,amount:s.amount,
+    channel:SN_STORE,sold_at:'2026-12-22',receipt_url:null,
+    notes:SN_SALE_MARKER+' 型番:'+(s.code||'未確認')+(s.note?'／'+s.note:'')+'／査定額＝受取額 '+yen(s.amount),updated_by:user.email
+   });
+   if(error)throw error;
+   saleChanged=true;
+  }
+  if(!haveSale.has(SN_BUNDLE.item_name+'|'+SN_BUNDLE.amount)){
+   const {error}=await sb.from('sales').insert({
+    item_id:null,item_name:SN_BUNDLE.item_name,quantity:SN_BUNDLE.quantity,amount:SN_BUNDLE.amount,
+    channel:SN_STORE,sold_at:'2026-12-22',receipt_url:null,
+    notes:SN_SALE_MARKER+' SARまとめ '+SN_BUNDLE.unit+'円×'+SN_BUNDLE.quantity+'点＝'+yen(SN_BUNDLE.amount)+'。個別カードが特定できないため在庫差し引きはしない。',updated_by:user.email
+   });
+   if(error)throw error;
+   saleChanged=true;
+  }
+  const groups=new Map();
+  missingSales.forEach(s=>{if(!s.item)return;const g=groups.get(s.item.id)||{item:s.item,sold:0};g.sold++;groups.set(s.item.id,g);});
+  const stockWarnings=[];
+  for(const g of groups.values()){
+   let current=+g.item.quantity||0;
+   if(current<g.sold){
+    stockWarnings.push(g.item.name+'（'+(g.item.code||'')+'）は在庫が売却数より少ない（現在'+current+'・売却'+g.sold+'）ため、差し引き後は0点になります。');
+    current=g.sold;
+   }
+   const finalQty=current-g.sold;
+   const {error}=await sb.from('items').update({quantity:finalQty,updated_by:user.email,updated_at:new Date().toISOString()}).eq('id',g.item.id);
+   if(error)throw error;
+   g.item.quantity=finalQty;
+  }
+  // 反映後の確認
+  const [{data:afterPrices,error:apErr},{data:afterSales,error:asErr},{data:itemsAfter,error:iaErr},{data:allSales,error:allErr}]=await Promise.all([
+   sb.from('store_prices').select('*').eq('store_name',SN_STORE).eq('checked_at','2026-12-22'),
+   sb.from('sales').select('*').eq('channel',SN_STORE).eq('sold_at','2026-12-22'),
+   sb.from('items').select('quantity'),
+   sb.from('sales').select('amount,quantity,item_name,notes')
+  ]);
+  if(apErr)throw apErr;if(asErr)throw asErr;if(iaErr)throw iaErr;if(allErr)throw allErr;
+  const pMarked=(afterPrices||[]).filter(p=>/査定20261222-スニダン#\d+/.test(String(p.source||'')));
+  const pTotal=pMarked.reduce((a,p)=>a+(+p.buy_price||0),0);
+  if(pMarked.length!==17||pTotal!==169300)throw new Error('スニダン査定の確認が合いません: '+pMarked.length+'件・'+yen(pTotal));
+  const sMarked=(afterSales||[]).filter(x=>String(x.notes||'').includes(SN_SALE_MARKER));
+  const sInd=sMarked.filter(x=>x.item_name!==SN_BUNDLE.item_name);
+  const sBundle=sMarked.filter(x=>x.item_name===SN_BUNDLE.item_name);
+  const sIndTotal=sInd.reduce((a,x)=>a+(+x.amount||0),0);
+  if(sInd.length!==17||sIndTotal!==169300)throw new Error('スニダン個別売却の確認が合いません: '+sInd.length+'件・'+yen(sIndTotal));
+  if(sBundle.length!==1||(+sBundle[0].amount||0)!==69000||(+sBundle[0].quantity||0)!==92)throw new Error('SARまとめ売却の確認が合いません。');
+  const sTotal=sMarked.reduce((a,x)=>a+(+x.amount||0),0);
+  const sQty=sMarked.reduce((a,x)=>a+(+x.quantity||0),0);
+  if(sTotal!==238300||sQty!==109)throw new Error('スニダン売却合計の確認が合いません: '+sQty+'点・'+yen(sTotal));
+  if(priceRows.length){
+   const {data:logs}=await sb.from('activity').select('id').eq('action','査定記録').ilike('detail','%査定20261222-スニダン%').limit(1);
+   if(!(logs||[]).length)await sb.from('activity').insert({actor:user.email,action:'査定記録',detail:'スニダントレカ秋葉原店 査定17件169,300円（SARまとめ92点は個別特定できないため査定記録なし） [査定20261222-スニダン]'});
+  }
+  if(saleChanged){
+   const {data:slogs}=await sb.from('activity').select('id').eq('action','売却記録').ilike('detail','%スニダン売却20261222%').limit(1);
+   if(!(slogs||[]).length)await sb.from('activity').insert({actor:user.email,action:'売却記録',detail:'スニダントレカ秋葉原店 売却 109点 238,300円（個別17点169,300円＋SARまとめ92点69,000円）'+SN_SALE_MARKER});
+  }
+  const stock=(itemsAfter||[]).reduce((a,x)=>a+(+x.quantity||0),0);
+  const saleRows=(allSales||[]).filter(x=>!isExpense(x));
+  const salesTotalAfter=saleRows.reduce((a,x)=>a+(+x.amount||0),0);
+  const salesQtyAfter=saleRows.reduce((a,x)=>a+(+x.quantity||0),0);
+  const warnings=newItemWarnings.concat(stockWarnings);
+  history.replaceState(null,'',location.pathname+location.hash);
+  await load();switchTab('sales');
+  setApplyStatus('反映完了：スニダントレカ秋葉原店 査定17件・169,300円／売却109点・238,300円（個別17点＋SARまとめ92点 69,000円）\n売上合計 '+yen(salesTotalAfter)+'（'+salesQtyAfter+'点）／在庫合計 '+stock.toLocaleString()+'点'+(unmatched?'\n在庫と照合できなかった査定'+unmatched+'件も店舗ページには記録済みです。':'')+(warnings.length?'\n注意：'+warnings.join('\n'):''),true);
+  return true;
+ }catch(err){
+  setApplyStatus('スニダン分の反映に失敗しました。\n'+(err&&err.message?err.message:String(err))+'\n同じURLをもう一度開くと、不足分だけ再試行します。',false);
+  return false;
+ }
 }
 
 
