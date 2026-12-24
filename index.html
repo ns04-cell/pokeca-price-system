@@ -497,6 +497,7 @@ async function load(){resultCount&&(resultCount.textContent='読み込み中…'
  maybeApplyCardrush2Sale20261224();
  maybeApplyAkihabaraExpense20261224();
  maybeApplyChargeSpotExpense20261224();
+ maybeApplyEeveeExpense20261224();
  maybeApplyHareruya2Sale20261224();
  maybeApplyHareruya2Sale2_20261224();
  maybeApplyHareruya2Sale3_20261224();
@@ -7205,6 +7206,89 @@ setApplyStatus('登録完了：ChargeSPOT利用料430円を出費に入れまし
 return true;
 }catch(err){
 setApplyStatus('ChargeSPOTの出費登録に失敗しました。\n'+(err&&err.message?err.message:String(err))+'\n同じURLをもう一度開くと、不足分だけ再試行します。',false);
+return false;
+}
+}
+
+// 2026-12-24 ハレツー秋葉原タワー店でイーブイGX SR（SM12a 187/173）を購入した記録を登録するURL。
+// ログイン済みで?apply=expense-20261224-eevee-v1 を開くと実行する。フラグ 'pc-expense-20261224-eevee' は成功時にだけ立てる。
+// 定価6,500円のうち5,900円分をポイントで調整し、実支払いは600円（Suica）。
+// 出費は sales へ金額マイナスで1行入れ（売上とは別表示）、購入したカードは在庫（items）へ1点追加する。
+// 再実行しても不足分だけ投入し二重記録しない。
+const EVEXP_APPLY_PARAM='expense-20261224-eevee-v1';
+const EVEXP_MARKER='[イーブイGX購入20261224]';
+const EVEXP_DONE_FLAG='pc-expense-20261224-eevee';
+const EVEXP_STORE='晴れる屋2 秋葉原タワー店';
+const EVEXP_ITEM_NAME='イーブイGX SR';
+const EVEXP_ITEM_BASE='イーブイGX';
+const EVEXP_ITEM_CODE='SM12a 187/173';
+const EVEXP_ITEM_IMG='https://assets.tcgdex.net/ja/SM/SM12a/187/low.webp';
+let evexpApplyStarted=false;
+async function maybeApplyEeveeExpense20261224(){
+if(evexpApplyStarted)return;
+if(new URLSearchParams(location.search).get('apply')!==EVEXP_APPLY_PARAM)return;
+if(!user)return;
+if(localStorage.getItem(EVEXP_DONE_FLAG))return;
+evexpApplyStarted=true;
+const ok=await runEeveeExpense20261224();
+if(ok)localStorage.setItem(EVEXP_DONE_FLAG,'1');
+}
+async function runEeveeExpense20261224(){
+try{
+setApplyStatus('イーブイGX SR購入600円を出費と在庫に登録しています…');
+const {data:existing,error:selErr}=await sb.from('sales').select('*').eq('sold_at','2026-12-24').ilike('notes','%イーブイGX購入20261224%');
+if(selErr)throw selErr;
+const haveExp=(existing||[]).some(x=>/イーブイGX購入20261224-#1/.test(String(x.notes||'')));
+if(!haveExp){
+const {error}=await sb.from('sales').insert([{
+item_id:null,item_name:EVEXP_ITEM_NAME,quantity:1,amount:-600,
+channel:EVEXP_STORE,sold_at:'2026-12-24',receipt_url:null,
+notes:'[出費] イーブイGX購入20261224-#1 イーブイGX SR（SM12a 187/173）購入 定価6,500円−ポイント調整5,900円＝実支払い600円（Suica、2026-12-24 17:43）',updated_by:user.email
+}]);
+if(error)throw error;
+await sb.from('activity').insert({actor:user.email,action:'出費記録',detail:'イーブイGX SR購入 実支払い600円（定価6,500円、ポイント調整−5,900円、Suica）'+EVEXP_MARKER});
+}
+const {data:allItems,error:itemErr}=await sb.from('items').select('*');
+if(itemErr)throw itemErr;
+const haveItem=(allItems||[]).some(it=>String(it.notes||'').includes(EVEXP_MARKER+'-#1'));
+if(!haveItem){
+const note='2026-12-24 '+EVEXP_STORE+'で購入 実支払い600円（定価6,500円、ポイント調整−5,900円、Suica） '+EVEXP_MARKER+'-#1';
+const cand=(allItems||[]).filter(it=>it.name===EVEXP_ITEM_BASE&&normCardCode(it.code)===normCardCode(EVEXP_ITEM_CODE));
+const item=cand.length?cand[0]:null;
+if(item){
+const newQty=(+item.quantity||0)+1;
+const upd={quantity:newQty,notes:(String(item.notes||'')?String(item.notes)+' ':'')+note,updated_by:user.email,updated_at:new Date().toISOString()};
+if(!item.image_url)upd.image_url=EVEXP_ITEM_IMG;
+const {error}=await sb.from('items').update(upd).eq('id',item.id);
+if(error)throw error;
+}else{
+const {error:insErr}=await sb.from('items').insert({name:EVEXP_ITEM_BASE,code:EVEXP_ITEM_CODE,quantity:1,category:'カード',condition:'',image_url:EVEXP_ITEM_IMG,notes:note,updated_by:user.email});
+if(insErr)throw insErr;
+}
+await sb.from('activity').insert({actor:user.email,action:'購入記録',detail:'イーブイGX SR（SM12a 187/173）を在庫に追加 '+EVEXP_MARKER});
+}
+const {data:after,error:afterErr}=await sb.from('sales').select('*').eq('sold_at','2026-12-24').ilike('notes','%イーブイGX購入20261224%');
+if(afterErr)throw afterErr;
+const marked=(after||[]).filter(x=>/イーブイGX購入20261224-#\d+/.test(String(x.notes||'')));
+const total=marked.reduce((a,x)=>a+Math.abs(+x.amount||0),0);
+if(marked.length!==1||total!==600)throw new Error('出費の確認で件数・合計が合いません: '+marked.length+'件・'+yen(total));
+const {data:itemsAfter,error:iaErr}=await sb.from('items').select('*');
+if(iaErr)throw iaErr;
+const nItem=(itemsAfter||[]).filter(it=>String(it.notes||'').includes(EVEXP_MARKER+'-#1')).length;
+if(nItem!==1)throw new Error('在庫の確認が合いません: マーカー付き在庫が'+nItem+'件');
+const stock=(itemsAfter||[]).reduce((a,x)=>a+(+x.quantity||0),0);
+const {data:allSales,error:allErr}=await sb.from('sales').select('amount,item_name,notes');
+if(allErr)throw allErr;
+const expRows=(allSales||[]).filter(isExpense);
+const expTotal=expRows.reduce((a,x)=>a+expenseAmt(x),0);
+const saleTotal=(allSales||[]).filter(x=>!isExpense(x)).reduce((a,x)=>a+(+x.amount||0),0);
+history.replaceState(null,'',location.pathname+location.hash);
+await load();switchTab('sales');
+const ep=document.getElementById('expensePanel');if(ep)ep.open=true;
+setApplyStatus('登録完了：イーブイGX SR購入600円を出費に入れ、在庫に1点追加しました\n出費合計 '+yen(expTotal)+'（'+expRows.length+'件）／売上合計 '+yen(saleTotal)+'／売上−出費 '+yen(saleTotal-expTotal)+'／在庫合計 '+stock.toLocaleString()+'点',true);
+return true;
+}catch(err){
+setApplyStatus('イーブイGX購入の登録に失敗しました。\n'+(err&&err.message?err.message:String(err))+'\n同じURLをもう一度開くと、不足分だけ再試行します。',false);
 return false;
 }
 }
