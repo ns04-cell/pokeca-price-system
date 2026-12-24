@@ -6938,7 +6938,7 @@ async function runHareruya2Sale2_20261224(){
   const key=x=>x.item_name+'|'+(+x.amount||0)+'|'+(+x.quantity||0);
   const expected=new Map();matchedSales.forEach(x=>expected.set(key(x),1));
   const markedSales=(existingSales||[]).filter(x=>String(x.notes||'').includes(H2B_SALE_MARKER));
-  const unmarkedSame=(existingSales||[]).filter(x=>!String(x.notes||'').includes(H2B_SALE_MARKER)&&expected.has(key(x)));
+  const unmarkedSame=(existingSales||[]).filter(x=>!String(x.notes||'').includes(H2B_SALE_MARKER)&&!String(x.notes||'').includes('[晴れる屋2売却20261224]')&&expected.has(key(x)));
   if(unmarkedSame.length)throw new Error('晴れる屋2タワー店で同じ売却らしき記録が既に'+unmarkedSame.length+'件あります。二重投入を避けるため中止しました。');
   const haveSale=new Map();markedSales.forEach(x=>haveSale.set(key(x),(haveSale.get(key(x))||0)+1));
   for(const [k,n] of haveSale){if(n>(expected.get(k)||0))throw new Error('反映済みの売却記録が想定より多いため中止しました: '+k);}
