@@ -501,6 +501,7 @@ async function load(){resultCount&&(resultCount.textContent='読み込み中…'
  maybeApplyHareruya2Sale20261224();
  maybeApplyHareruya2Sale2_20261224();
  maybeApplyHareruya2Sale3_20261224();
+ maybeApplyHareruya2Sale4_20261224();
 }
 function shopRange(it){
  const ps=storePrices.filter(p=>p.item_id===it.id&&p.buy_price!=null).map(p=>p.buy_price);
@@ -7291,6 +7292,150 @@ return true;
 setApplyStatus('イーブイGX購入の登録に失敗しました。\n'+(err&&err.message?err.message:String(err))+'\n同じURLをもう一度開くと、不足分だけ再試行します。',false);
 return false;
 }
+}
+
+// 2026-12-24 晴れる屋2 秋葉原タワー店：売却110点・26,750円（現金支払）の反映用URL。
+// ログイン済みで ?apply=hareruya2-sale4-20261224-v1 を開くと実行する。
+// 1回限りフラグは localStorage の 'hareruya2-apply4-20261224' を使い、ログイン済みのときだけ判定し、成功したときにだけ立てる。
+// 査定は store_prices へ source のマーカーで不足分だけ投入し二重記録しない（buy_price は単価）。
+// 売却は sales へ93件を登録し、在庫を名前＋型番の厳密照合で差し引く（数量は明細の数量ぶん）。
+// レシートの金額は単価表示（単価×数量の合計26,750円で検算済み）。
+const H2D_APPLY_PARAM='hareruya2-sale4-20261224-v1';
+const H2D_DONE_FLAG='hareruya2-apply4-20261224';
+const H2D_STORE='晴れる屋2 秋葉原タワー店';
+const H2D_SALE_MARKER='[晴れる屋2売却4回目20261224]';
+// [連番, 表示名, 照合名, 型番, 単価, 数量, 補足]
+const H2D_LIST=[[1,"ヨワシex SR","ヨワシex","M6 091/076",200,1,""],[2,"ジプソ SR","ジプソ","M4 109/083",200,1,""],[3,"ミツルの思いやり SR","ミツルの思いやり","M1S 085/063",200,2,""],[4,"ギーマの一手 SR","ギーマの一手","M2 105/080",200,2,""],[5,"ハヤト SR","ハヤト","SV1a 094/073",250,2,""],[6,"パルデアの学生 SR","パルデアの学生","SV4a 346/190",200,2,""],[7,"パルデアの学生 SR","パルデアの学生","SV4a 345/190",200,2,""],[8,"シュウメイ SR","シュウメイ","SV8a 191/187",200,2,""],[9,"ネリネ SR","ネリネ","SV8a 194/187",200,1,""],[10,"レホール SR","レホール","SV8a 199/187",200,1,""],[11,"アオキの手際 SR","アオキの手際","SV8a 188/187",200,4,""],[12,"ブライア SR","ブライア","SV7 126/102",200,1,""],[13,"ネモ SR","ネモ","SV4a 343/190",200,1,""],[14,"ライム SR","ライム","SV3 132/108",200,1,""],[15,"メロコ SR","メロコ","SV8a 198/187",200,1,""],[16,"マツバの確信 SR","マツバの確信","SV5K 092/071",200,1,""],[17,"アオキ SR","アオキ","SV3a 081/062",200,3,""],[18,"シュウメイ SR","シュウメイ","SV8a 192/187",200,2,""],[19,"ナナミの手助け SR","ナナミの手助け","SV2a 198/165",200,1,""],[20,"シトロンの機転 SR","シトロンの機転","SV8 128/106",200,1,""],[21,"ハッサク SR","ハッサク","SV6 124/101",200,1,""],[22,"サワロ SR","サワロ","SV2D 090/071",200,1,""],[23,"マコモ SR","マコモ","SV11B 166/086",200,2,""],[24,"スグリ SR","スグリ","SV6 122/101",200,1,""],[25,"コオリッポex SR","コオリッポex","SV3 121/108",200,1,""],[26,"アマージョex SR","アマージョex","SV4K 080/066",200,1,""],[27,"ビークインex SR","ビークインex","SV3 123/108",200,1,""],[28,"オトシドリex SR","オトシドリex","SV3a 080/062",200,1,""],[29,"ギルガルドex SR","ギルガルドex","SV4M 082/066",200,1,""],[30,"テツノワダチex SR","テツノワダチex","SV1V 096/078",200,1,""],[31,"ブロロロームex SR","ブロロロームex","SV3 127/108",200,1,""],[32,"アブソルex SR","アブソルex","SV3 126/108",200,1,""],[33,"キラフロルex SR","キラフロルex","SV3 124/108",200,1,""],[34,"チルタリスex SR","チルタリスex","SV4M 083/066",200,1,""],[35,"イーユイex SR","イーユイex","SV2D 085/071",200,1,""],[36,"マスカーニャex SR","マスカーニャex","SV1a 086/073",200,1,""],[37,"コノヨザルex SR","コノヨザルex","SV2P 087/071",200,1,""],[38,"デスカーンex SR","デスカーンex","SV4K 082/066",200,1,""],[39,"ジュペッタex SR","ジュペッタex","SV1V 095/078",200,1,""],[40,"シロナのロズレイド AR","シロナのロズレイド","SV9a 065/063",750,1,"レシート内に別単価500円の行もあり（#84）"],[41,"ニャローテ AR","ニャローテ","SV1a 076/073",100,1,""],[42,"ニャオハ AR","ニャオハ","SV1a 075/073",800,1,""],[43,"ヒビキのバクフーン AR","ヒビキのバクフーン","SV9a 070/063",1000,1,"レシート内に別単価700円の行もあり（#83）"],[44,"バシャーモ AR","バシャーモ","SV10 101/098",350,1,"レシート内に別単価200円の行もあり（#81）"],[45,"Nのゾロア AR","Nのゾロア","SV9 108/100",200,1,""],[46,"リーリエのアブリボン AR","リーリエのアブリボン","SV9 105/100",200,1,""],[47,"ダストダスV SR","ダストダスV","S7D 072/067",250,1,""],[48,"ミクリ SR","ミクリ","S11a 083/068",200,1,""],[49,"コータスV SR","コータスV","S1H 061/060",200,1,""],[50,"ジバコイルV SR","ジバコイルV","S10a 079/071",250,1,""],[51,"ケッキングV SR","ケッキングV","S10b 079/071",200,1,""],[52,"ダダリンV SR","ダダリンV","S1W 061/060",200,1,""],[53,"サダイジャV SR","サダイジャV","S1a 075/070",200,1,""],[54,"イシヘンジンV SR","イシヘンジンV","S1W 064/060",200,1,""],[55,"エルフーンV SR","エルフーンV","S9 107/100",200,1,""],[56,"ラブトロスV SR","ラブトロスV","S10a 080/071",250,1,""],[57,"フライゴンV SR","フライゴンV","S9 110/100",200,1,""],[58,"ワタシラガV SR","ワタシラガV","S2 097/096",200,1,""],[59,"ビリジオンV SR","ビリジオンV","S9a 074/067",250,1,""],[60,"アマージョV SR","アマージョV","S8 101/100",200,2,""],[61,"ヒスイドレディアV SR","ヒスイドレディアV","S10D 068/067",250,1,""],[62,"レントラーV SR","レントラーV","S10D 070/067",200,2,""],[63,"ピジョットV SR","ピジョットV","S11 112/100",200,1,""],[64,"ヤロー SR","ヤロー","S8b 275/184",150,1,""],[65,"アローラナッシーV SR","アローラナッシーV","S10b 072/071",150,2,""],[66,"ライチュウV SR","ライチュウV","S9 106/100",250,1,""],[67,"オムスターV SR","オムスターV","S12 100/098",150,1,""],[68,"ボルケニオンV SR","ボルケニオンV","S6H 071/070",150,1,""],[69,"アンノーンV SR","アンノーンV","S12 102/098",150,1,"レシート内に同一行が2行あり（#69・#72）"],[70,"ヨクバリスV SR","ヨクバリスV","S8 110/100",200,1,""],[71,"スカタンクV SR","スカタンクV","S12 105/098",150,1,""],[72,"アンノーンV SR","アンノーンV","S12 102/098",150,1,"レシート内に同一行が2行あり（#69・#72）"],[73,"ヒスイウインディV SR","ヒスイウインディV","S12 104/098",150,1,""],[74,"ヤミラミV SR","ヤミラミV","S1H 064/060",250,1,""],[75,"ヒスイマルマインV SR","ヒスイマルマインV","S10a 078/071",150,1,""],[76,"ローブシンV SR","ローブシンV","S10b 075/071",150,1,""],[77,"ガラルニャイキングV SR","ガラルニャイキングV","S11 108/100",150,1,""],[78,"ジラーチV SR","ジラーチV","S10D 071/067",1400,1,""],[79,"ヒトモシ AR","ヒトモシ","SV11B 100/086",600,1,""],[80,"キャタピー AR","キャタピー","SV2a 172/165",400,1,""],[81,"バシャーモ AR","バシャーモ","SV10 101/098",200,1,"レシート内に別単価350円の行もあり（#44）"],[82,"ニャビー AR","ニャビー","SV5M 075/071",250,1,""],[83,"ヒビキのバクフーン AR","ヒビキのバクフーン","SV9a 070/063",700,1,"レシート内に別単価1,000円の行もあり（#43）"],[84,"シロナのロズレイド AR","シロナのロズレイド","SV9a 065/063",500,1,"レシート内に別単価750円の行もあり（#40）"],[85,"ハクリュー AR","ハクリュー","SV2a 182/165",400,2,""],[86,"ガルーラex SR","ガルーラex","SV2a 192/165",150,1,""],[87,"サーフゴーex SR","サーフゴーex","SV3a 079/062",150,1,""],[88,"アーボックex SR","アーボックex","SV2a 187/165",200,1,""],[89,"プクリンex SR","プクリンex","SV2a 189/165",200,1,""],[90,"マサキの転送 SR","マサキの転送","SV2a 199/165",150,1,"レシート内に同一行が2行あり（#90・#91）"],[91,"マサキの転送 SR","マサキの転送","SV2a 199/165",150,1,"レシート内に同一行が2行あり（#90・#91）"],[92,"ザクロ SR","ザクロ","S10P 078/067",150,1,""],[93,"ビワ SR","ビワ","SV8a 197/187",300,1,""]];;;;;
+let h2dApplyStarted=false;
+async function maybeApplyHareruya2Sale4_20261224(){
+ if(h2dApplyStarted)return;
+ if(new URLSearchParams(location.search).get('apply')!==H2D_APPLY_PARAM)return;
+ if(!user)return;
+ if(localStorage.getItem(H2D_DONE_FLAG))return;
+ h2dApplyStarted=true;
+ const ok=await runHareruya2Sale4_20261224();
+ if(ok)localStorage.setItem(H2D_DONE_FLAG,'1');
+}
+async function runHareruya2Sale4_20261224(){
+ try{
+  setApplyStatus('晴れる屋2 秋葉原タワー店の売却（110点）を反映しています…');
+  const h2dTotalAmt=H2D_LIST.reduce((a,x)=>a+x[4]*x[5],0);
+  const h2dTotalQty=H2D_LIST.reduce((a,x)=>a+x[5],0);
+  const h2dUnitSum=H2D_LIST.reduce((a,x)=>a+x[4],0);
+  if(H2D_LIST.length!==93||h2dTotalAmt!==26750||h2dTotalQty!==110)throw new Error('晴れる屋2タワー店のデータ件数・合計が合いません: '+H2D_LIST.length+'件・'+h2dTotalQty+'点・'+yen(h2dTotalAmt));
+  const [{data:allItems,error:itemErr},{data:existingPrices,error:priceErr},{data:existingSales,error:saleErr}]=await Promise.all([
+   sb.from('items').select('*'),
+   sb.from('store_prices').select('*').eq('store_name',H2D_STORE).eq('checked_at','2026-12-24'),
+   sb.from('sales').select('*').eq('channel',H2D_STORE).eq('sold_at','2026-12-24')
+  ]);
+  if(itemErr)throw itemErr;if(priceErr)throw priceErr;if(saleErr)throw saleErr;
+  const numPart=c=>{const m=String(c||'').match(/(\d+)\s*\/\s*(\d+)\s*$/);return m?(+m[1])+'/'+(+m[2]):'';};
+  const matchItem=(name,code)=>{
+   const byName=(allItems||[]).filter(it=>it.name===name);
+   if(code){
+    const exact=byName.filter(it=>normCardCode(it.code)===normCardCode(code));
+    if(exact.length)return exact[0];
+    const byNum=byName.filter(it=>numPart(code)!==''&&numPart(it.code)===numPart(code));
+    if(byNum.length===1)return byNum[0];
+    return null;
+   }
+   if(byName.length===1)return byName[0];
+   return null;
+  };
+  const saleCountByKey=new Map();
+  H2D_LIST.forEach(x=>{const k=x[2]+'|'+x[3];saleCountByKey.set(k,(saleCountByKey.get(k)||0)+x[5]);});
+  const matchedSales=[];const newItemWarnings=[];
+  for(const x of H2D_LIST){
+   let item=matchItem(x[2],x[3]);
+   if(!item){
+    const {data:ins,error:insErr}=await sb.from('items').insert({name:x[2],code:x[3]||'',quantity:saleCountByKey.get(x[2]+'|'+x[3])||x[5],category:'カード',condition:'',notes:'在庫未登録のため売却時に追加 '+H2D_SALE_MARKER,updated_by:user.email}).select('*').single();
+    if(insErr)throw insErr;
+    item=ins;allItems.push(item);
+    newItemWarnings.push(x[1]+'（'+(x[3]||'型番未確認')+'）は在庫未登録だったため追加してから差し引きました。');
+   }
+   matchedSales.push({item_name:x[1],code:x[3],note:x[6],unit:x[4],quantity:x[5],amount:x[4]*x[5],item});
+  }
+  const havePrice=new Set((existingPrices||[]).map(p=>{const m=String(p.source||'').match(/査定20261224-晴れる屋2タワー4回目#(\d+)/);return m?+m[1]:null;}).filter(Boolean));
+  const priceRows=[];let unmatched=0;
+  for(const x of H2D_LIST){
+   if(havePrice.has(x[0]))continue;
+   const it=matchItem(x[2],x[3]);if(!it)unmatched++;
+   priceRows.push({item_id:it?it.id:null,store_name:H2D_STORE,buy_price:x[4],checked_at:'2026-12-24',
+    source:'2026-12-24店頭買取レシート：'+x[1]+(x[3]?'（'+x[3]+'）':'')+(x[6]?' ※'+x[6]:'')+' [査定20261224-晴れる屋2タワー4回目#'+x[0]+']',updated_by:user.email});
+  }
+  const {data:foundStore}=await sb.from('stores').select('name').eq('name',H2D_STORE).limit(1);
+  if(!foundStore||!foundStore.length)await sb.from('stores').insert({name:H2D_STORE,area:'秋葉原',station:'秋葉原',memo:'2026-12-24売却',updated_by:user.email});
+  if(priceRows.length){
+   const {error}=await sb.from('store_prices').insert(priceRows);
+   if(error)throw error;
+  }
+  const key=x=>x.item_name+'|'+(+x.amount||0)+'|'+(+x.quantity||0);
+  const expected=new Map();matchedSales.forEach(x=>expected.set(key(x),(expected.get(key(x))||0)+1));
+  const markedSales=(existingSales||[]).filter(x=>String(x.notes||'').includes(H2D_SALE_MARKER));
+  const unmarkedSame=(existingSales||[]).filter(x=>!String(x.notes||'').includes(H2D_SALE_MARKER)&&!String(x.notes||'').includes('[晴れる屋2売却20261224]')&&!String(x.notes||'').includes('[晴れる屋2売却2回目20261224]')&&!String(x.notes||'').includes('[晴れる屋2売却3回目20261224]')&&expected.has(key(x)));
+  if(unmarkedSame.length)throw new Error('晴れる屋2タワー店で同じ売却らしき記録が既に'+unmarkedSame.length+'件あります。二重投入を避けるため中止しました。');
+  const haveSale=new Map();markedSales.forEach(x=>haveSale.set(key(x),(haveSale.get(key(x))||0)+1));
+  for(const [k,n] of haveSale){if(n>(expected.get(k)||0))throw new Error('反映済みの売却記録が想定より多いため中止しました: '+k);}
+  const haveCount=new Map(haveSale);const missingSales=matchedSales.filter(s=>{const k=key(s);const n=haveCount.get(k)||0;if(n>0){haveCount.set(k,n-1);return false;}return true;});
+  let saleChanged=false;
+  for(const s of missingSales){
+   const {error}=await sb.from('sales').insert({
+    item_id:s.item?s.item.id:null,item_name:s.item_name,quantity:s.quantity,amount:s.amount,
+    channel:H2D_STORE,sold_at:'2026-12-24',receipt_url:null,
+    notes:H2D_SALE_MARKER+' 型番:'+(s.code||'未確認')+(s.note?'／'+s.note:'')+'／単価 '+yen(s.unit)+'×'+s.quantity+'点＝'+yen(s.amount),updated_by:user.email
+   });
+   if(error)throw error;
+   saleChanged=true;
+  }
+  const groups=new Map();
+  missingSales.forEach(s=>{if(!s.item)return;const g=groups.get(s.item.id)||{item:s.item,sold:0};g.sold+=s.quantity;groups.set(s.item.id,g);});
+  const stockWarnings=[];
+  for(const g of groups.values()){
+   let current=+g.item.quantity||0;
+   if(current<g.sold){
+    stockWarnings.push(g.item.name+'（'+(g.item.code||'')+'）は在庫が売却数より少ない（現在'+current+'・売却'+g.sold+'）ため、差し引き後は0点になります。');
+    current=g.sold;
+   }
+   const finalQty=current-g.sold;
+   const {error}=await sb.from('items').update({quantity:finalQty,updated_by:user.email,updated_at:new Date().toISOString()}).eq('id',g.item.id);
+   if(error)throw error;
+   g.item.quantity=finalQty;
+  }
+  const [{data:afterPrices,error:apErr},{data:afterSales,error:asErr},{data:itemsAfter,error:iaErr},{data:allSales,error:allErr}]=await Promise.all([
+   sb.from('store_prices').select('*').eq('store_name',H2D_STORE).eq('checked_at','2026-12-24'),
+   sb.from('sales').select('*').eq('channel',H2D_STORE).eq('sold_at','2026-12-24'),
+   sb.from('items').select('quantity'),
+   sb.from('sales').select('amount,quantity,item_name,notes')
+  ]);
+  if(apErr)throw apErr;if(asErr)throw asErr;if(iaErr)throw iaErr;if(allErr)throw allErr;
+  const pMarked=(afterPrices||[]).filter(p=>/査定20261224-晴れる屋2タワー4回目#\d+/.test(String(p.source||'')));
+  const pUnitTotal=pMarked.reduce((a,p)=>a+(+p.buy_price||0),0);
+  if(pMarked.length!==H2D_LIST.length||pUnitTotal!==h2dUnitSum)throw new Error('晴れる屋2タワー店査定の確認が合いません: '+pMarked.length+'件・単価合計'+yen(pUnitTotal));
+  const sMarked=(afterSales||[]).filter(x=>String(x.notes||'').includes(H2D_SALE_MARKER));
+  const sTotal=sMarked.reduce((a,x)=>a+(+x.amount||0),0);
+  const sQty=sMarked.reduce((a,x)=>a+(+x.quantity||0),0);
+  if(sMarked.length!==H2D_LIST.length||sTotal!==h2dTotalAmt||sQty!==h2dTotalQty)throw new Error('晴れる屋2タワー店売却の確認が合いません: '+sMarked.length+'件・'+sQty+'点・'+yen(sTotal));
+  if(priceRows.length){
+   const {data:logs}=await sb.from('activity').select('id').eq('action','査定記録').ilike('detail','%査定20261224-晴れる屋2タワー4回目%').limit(1);
+   if(!(logs||[]).length)await sb.from('activity').insert({actor:user.email,action:'査定記録',detail:'晴れる屋2 秋葉原タワー店 査定'+H2D_LIST.length+'件（買取レシートの単価） [査定20261224-晴れる屋2タワー4回目]'});
+  }
+  if(saleChanged){
+   const {data:slogs}=await sb.from('activity').select('id').eq('action','売却記録').ilike('detail','%晴れる屋2タワー店売却20261224%').limit(1);
+   if(!(slogs||[]).length)await sb.from('activity').insert({actor:user.email,action:'売却記録',detail:'晴れる屋2 秋葉原タワー店 売却 110点 26,750円（2026-12-24 17:16・現金支払）'+H2D_SALE_MARKER});
+  }
+  const stock=(itemsAfter||[]).reduce((a,x)=>a+(+x.quantity||0),0);
+  const saleRows=(allSales||[]).filter(x=>!isExpense(x));
+  const salesTotalAfter=saleRows.reduce((a,x)=>a+(+x.amount||0),0);
+  const salesQtyAfter=saleRows.reduce((a,x)=>a+(+x.quantity||0),0);
+  const warnings=newItemWarnings.concat(stockWarnings);
+  history.replaceState(null,'',location.pathname+location.hash);
+  await load();switchTab('sales');
+  setApplyStatus('反映完了：晴れる屋2 秋葉原タワー店 査定'+H2D_LIST.length+'件／売却110点・26,750円\n売上合計 '+yen(salesTotalAfter)+'（'+salesQtyAfter+'点）／在庫合計 '+stock.toLocaleString()+'点'+(unmatched?'\n在庫と照合できなかった査定'+unmatched+'件も店舗ページには記録済みです。':'')+(warnings.length?'\n注意：'+warnings.join('\n'):''),true);
+  return true;
+ }catch(err){
+  setApplyStatus('晴れる屋2タワー店分の反映に失敗しました。\n'+(err&&err.message?err.message:String(err))+'\n同じURLをもう一度開くと、不足分だけ再試行します。',false);
+  return false;
+ }
 }
 
 init();
