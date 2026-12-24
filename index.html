@@ -493,6 +493,9 @@ async function load(){resultCount&&(resultCount.textContent='読み込み中…'
  maybeApplyIdentifyFix2_20261223();
  maybeApplyImagesFill2_20261223();
  maybeApplyImagesFill2Fix_20261223();
+ maybeApplyMegaZeraoraFix20261223();
+ maybeApplyCardrush2Sale20261224();
+ maybeApplyAkihabaraExpense20261224();
 }
 function shopRange(it){
  const ps=storePrices.filter(p=>p.item_id===it.id&&p.buy_price!=null).map(p=>p.buy_price);
@@ -5840,6 +5843,100 @@ async function runImagesFill2Fix_20261223(){
  }
 }
 
+
+// ===== 2026-12-23 メガゼラオラex 同定訂正apply（mega-zeraora-fix-20261223-v1） =====
+// ログイン済みで ?apply=mega-zeraora-fix-20261223-v1 を開くと実行する。
+// 本人指示（2026-12-23 03:45）：メガゼラオラexの実在プリントは1種しかないのだから確認は不要、そのまま直してよい。
+// 実在プリントは M5「アビスアイ」SR 096/081（TCGdex M5-096＝メガゼラオラex・セットM5アビスアイ、
+// 晴れる屋2の商品「メガゼラオラex(SR){雷}〈096/081〉[M5]」でも裏取り済み）。
+// DBの在庫レコードは「M4 096/081」と誤記されていた（M4「ニンジャスピナー」の096はスピアーexで、
+// メガゼラオラexは存在しない。番号096/081とカード名は実在と一致し、ずれているのはセット記号のみ）。
+// この apply は、名前がメガゼラオラexで番号が096/081の在庫レコードについて
+//  code を 'M5 096/081' へ訂正し、晴れる屋2の商品画像（SR〈096/081〉[M5]、URLが200・image/jpegを返すことを確認済み）を設定する。
+// あわせて、その在庫に紐づく sales.notes / store_prices.source に 'M4 096/081' の表記があれば
+// 'M5 096/081' へ揃える（カードウィングス売却・査定の既存レコードは番号のみの表記で
+// 該当文字列は無い見込みだが、表記の整合を防御的に確認する）。
+// 金額・数量・件数には一切触れない。冪等：状態とマーカー [ゼラオラ同定訂正20261223] で判定し、完了分はスキップする。
+// フラグ 'pc-mega-zeraora-fix-20261223' は成功時にだけ立てる。
+const MZ_APPLY_PARAM='mega-zeraora-fix-20261223-v1';
+const MZ_MARKER='[ゼラオラ同定訂正20261223]';
+const MZ_DONE_FLAG='pc-mega-zeraora-fix-20261223';
+const MZ_CODE='M5 096/081';
+const MZ_IMG='https://www.hareruya2.com/cdn/shop/files/o090k3vTM55dhvWcS9x8pdf3WN5lmYbZLYSjsfzX.webp';
+let mzApplyStarted=false;
+async function maybeApplyMegaZeraoraFix20261223(){
+ if(mzApplyStarted)return;
+ if(new URLSearchParams(location.search).get('apply')!==MZ_APPLY_PARAM)return;
+ if(!user)return;
+ if(localStorage.getItem(MZ_DONE_FLAG))return;
+ mzApplyStarted=true;
+ const ok=await runMegaZeraoraFix20261223();
+ if(ok)localStorage.setItem(MZ_DONE_FLAG,'1');
+}
+async function runMegaZeraoraFix20261223(){
+ try{
+  setApplyStatus('メガゼラオラexの同定訂正（M4→M5・画像設定）を反映しています…');
+  const {data:allItems,error}=await sb.from('items').select('*');
+  if(error)throw error;
+  const numOf=c=>{const m=String(c||'').match(/(\d{1,3})\s*\/\s*(\d{1,3})/);return m?(parseInt(m[1],10)+'/'+parseInt(m[2],10)):'';};
+  const targets=(allItems||[]).filter(it=>normCardName(it.name)===normCardName('メガゼラオラex')&&numOf(it.code)==='96/81');
+  if(!targets.length){
+   setApplyStatus('メガゼラオラex（096/081）の在庫レコードが見つかりませんでした。訂正は行っていません。',false);
+   return false;
+  }
+  let codeFixed=0,imgSet=0,noteAdded=0,salesFixed=0,pricesFixed=0;
+  const doneNames=[];
+  for(const it of targets){
+   const patch={};
+   if(String(it.code||'')!==MZ_CODE)patch.code=MZ_CODE;
+   if(String(it.image_url||'')!==MZ_IMG)patch.image_url=MZ_IMG;
+   const noteText='メガゼラオラex SR（M5「アビスアイ」096/081）であることを確定。実在プリントはM5のみで、旧表記M4は誤記（本人指示 2026-12-23） '+MZ_MARKER;
+   if(!String(it.notes||'').includes(MZ_MARKER))patch.notes=(String(it.notes||'')?String(it.notes)+'／':'')+noteText;
+   if(patch.code)codeFixed++;
+   if(patch.image_url)imgSet++;
+   if(patch.notes)noteAdded++;
+   if(Object.keys(patch).length){
+    const {error:upErr}=await sb.from('items').update({...patch,updated_by:user.email}).eq('id',it.id);
+    if(upErr)throw upErr;
+   }
+   doneNames.push(it.name+'（'+MZ_CODE+'）');
+  }
+  const ids=targets.map(t=>t.id);
+  const {data:linkedSales,error:sErr}=await sb.from('sales').select('*').in('item_id',ids);
+  if(sErr)throw sErr;
+  for(const s of (linkedSales||[])){
+   if(String(s.notes||'').includes('M4 096/081')){
+    const {error:upErr}=await sb.from('sales').update({notes:String(s.notes).split('M4 096/081').join(MZ_CODE),updated_by:user.email}).eq('id',s.id);
+    if(upErr)throw upErr;
+    salesFixed++;
+   }
+  }
+  const {data:linkedPrices,error:pErr}=await sb.from('store_prices').select('*').in('item_id',ids);
+  if(pErr)throw pErr;
+  for(const p of (linkedPrices||[])){
+   if(String(p.source||'').includes('M4 096/081')){
+    const {error:upErr}=await sb.from('store_prices').update({source:String(p.source).split('M4 096/081').join(MZ_CODE),updated_by:user.email}).eq('id',p.id);
+    if(upErr)throw upErr;
+    pricesFixed++;
+   }
+  }
+  if(codeFixed||imgSet||salesFixed||pricesFixed){
+   const {data:logs}=await sb.from('activity').select('*').eq('action','同定訂正').like('detail','%'+MZ_MARKER+'%');
+   if(!(logs||[]).length){
+    const {error:logErr}=await sb.from('activity').insert({actor:user.email,action:'同定訂正',detail:'メガゼラオラex 型番訂正 M4 096/081→M5 096/081・画像設定 '+MZ_MARKER+' '+doneNames.join('、')});
+    if(logErr)throw logErr;
+   }
+  }
+  history.replaceState(null,'',location.pathname+location.hash);
+  await load();
+  setApplyStatus('反映完了（メガゼラオラex同定訂正）：対象 '+targets.length+'件（'+doneNames.join('、')+'）／型番訂正 '+codeFixed+'件／画像設定 '+imgSet+'件／備考追記 '+noteAdded+'件／売却表記統一 '+salesFixed+'件／査定表記統一 '+pricesFixed+'件',true);
+  return true;
+ }catch(err){
+  setApplyStatus('メガゼラオラexの同定訂正に失敗しました。\n'+(err&&err.message?err.message:String(err))+'\n同じURLをもう一度開くと、不足分だけ再試行します。',false);
+  return false;
+ }
+}
+
 // ===== 2026-12-22夜 同定修正apply（identify-fix-20261222-v1） =====
 // 本人確認（2026-12-22 23:44〜23:45）に基づく同定情報の確定。売上・出費の金額には一切触れない（検算で一致を必須化）。
 //  1) おたちゅう査定#3「ロトム図鑑 1,000円」＝ロトム図鑑 UR（SM1S 072/060、コレクション サン）。
@@ -6411,6 +6508,208 @@ async function maybeApplyIdentifyFix2_20261223(){
   setApplyStatus('同定確定に失敗しました。\n'+(err&&err.message?err.message:String(err))+'\n同じURLをもう一度開くと、不足分だけ再試行します。',false);
  }
 }
+
+
+// 2026-12-24 カードラッシュ秋葉原2号店：売却21点・22,100円（レシートNo.0073・担当 中内）の反映用URL。
+// ログイン済みで ?apply=cardrush2-sale-20261224-v1 を開くと実行する。
+// 1回限りフラグは localStorage の 'cardrush2-apply-20261224' を使い、ログイン済みのときだけ判定し、成功したときにだけ立てる。
+// 査定は store_prices へ source のマーカーで不足分だけ投入し二重記録しない（buy_price は単価）。
+// 売却は sales へ9件を登録し、在庫を名前＋型番の厳密照合で差し引く（数量は明細の数量ぶん）。
+// ニャースex RR は通常6点（900円）と状態A- 2点（600円）を別行で記録し、在庫は合計8点を差し引く。
+const CR2_APPLY_PARAM='cardrush2-sale-20261224-v1';
+const CR2_DONE_FLAG='cardrush2-apply-20261224';
+const CR2_STORE='カードラッシュ秋葉原2号店';
+const CR2_SALE_MARKER='[カードラッシュ2号店売却20261224]';
+// [連番, 表示名, 照合名, 型番, 単価, 数量, 補足]
+const CR2_LIST=[[1,"キチキギスex RR","キチキギスex","M2a 114/193",50,2,""],[2,"キチキギスex RR","キチキギスex","SV6a 038/064",50,2,""],[3,"キチキギスex RR","キチキギスex","SV8a 104/187",50,2,""],[4,"キチキギスex（ノーマル仕様）","キチキギスex","MA 003/043",50,1,"レシート表記はノーマル仕様"],[5,"シークレットボックス ACE","シークレットボックス","SV6 092/101",700,1,""],[6,"ロケット団のラムダ","ロケット団のラムダ","M2a 179/193",150,3,""],[7,"ニャースex RR","ニャースex","M3 061/080",900,6,""],[8,"ニャースex RR","ニャースex","M3 061/080",600,2,"状態A-"],[9,"プレミアムトレーナーボックスMEGA 未開封BOX","プレミアムトレーナーボックスMEGA","",7000,2,"未開封BOX"]];
+let cr2ApplyStarted=false;
+async function maybeApplyCardrush2Sale20261224(){
+ if(cr2ApplyStarted)return;
+ if(new URLSearchParams(location.search).get('apply')!==CR2_APPLY_PARAM)return;
+ if(!user)return;
+ if(localStorage.getItem(CR2_DONE_FLAG))return;
+ cr2ApplyStarted=true;
+ const ok=await runCardrush2Apply();
+ if(ok)localStorage.setItem(CR2_DONE_FLAG,'1');
+}
+async function runCardrush2Apply(){
+ try{
+  setApplyStatus('カードラッシュ秋葉原2号店の売却（21点）を反映しています…');
+  const cr2TotalAmt=CR2_LIST.reduce((a,x)=>a+x[4]*x[5],0);
+  const cr2TotalQty=CR2_LIST.reduce((a,x)=>a+x[5],0);
+  const cr2UnitSum=CR2_LIST.reduce((a,x)=>a+x[4],0);
+  if(CR2_LIST.length!==9||cr2TotalAmt!==22100||cr2TotalQty!==21)throw new Error('カードラッシュ2号店のデータ件数・合計が合いません: '+CR2_LIST.length+'件・'+cr2TotalQty+'点・'+yen(cr2TotalAmt));
+  const [{data:allItems,error:itemErr},{data:existingPrices,error:priceErr},{data:existingSales,error:saleErr}]=await Promise.all([
+   sb.from('items').select('*'),
+   sb.from('store_prices').select('*').eq('store_name',CR2_STORE).eq('checked_at','2026-12-24'),
+   sb.from('sales').select('*').eq('channel',CR2_STORE).eq('sold_at','2026-12-24')
+  ]);
+  if(itemErr)throw itemErr;if(priceErr)throw priceErr;if(saleErr)throw saleErr;
+  const numPart=c=>{const m=String(c||'').match(/(\d+)\s*\/\s*(\d+)\s*$/);return m?(+m[1])+'/'+(+m[2]):'';};
+  const matchItem=(name,code)=>{
+   const byName=(allItems||[]).filter(it=>it.name===name);
+   if(code){
+    const exact=byName.filter(it=>normCardCode(it.code)===normCardCode(code));
+    if(exact.length)return exact[0];
+    const byNum=byName.filter(it=>numPart(code)!==''&&numPart(it.code)===numPart(code));
+    if(byNum.length===1)return byNum[0];
+    return null;
+   }
+   if(byName.length===1)return byName[0];
+   return null;
+  };
+  const saleCountByKey=new Map();
+  CR2_LIST.forEach(x=>{const k=x[2]+'|'+x[3];saleCountByKey.set(k,(saleCountByKey.get(k)||0)+x[5]);});
+  const matchedSales=[];const newItemWarnings=[];
+  for(const x of CR2_LIST){
+   let item=matchItem(x[2],x[3]);
+   if(!item){
+    const {data:ins,error:insErr}=await sb.from('items').insert({name:x[2],code:x[3]||'',quantity:saleCountByKey.get(x[2]+'|'+x[3])||x[5],category:'カード',condition:'',notes:'在庫未登録のため売却時に追加 '+CR2_SALE_MARKER,updated_by:user.email}).select('*').single();
+    if(insErr)throw insErr;
+    item=ins;allItems.push(item);
+    newItemWarnings.push(x[1]+'（'+(x[3]||'型番未確認')+'）は在庫未登録だったため追加してから差し引きました。');
+   }
+   matchedSales.push({item_name:x[1],code:x[3],note:x[6],unit:x[4],quantity:x[5],amount:x[4]*x[5],item});
+  }
+  const havePrice=new Set((existingPrices||[]).map(p=>{const m=String(p.source||'').match(/査定20261224-カードラッシュ2号店#(\d+)/);return m?+m[1]:null;}).filter(Boolean));
+  const priceRows=[];let unmatched=0;
+  for(const x of CR2_LIST){
+   if(havePrice.has(x[0]))continue;
+   const it=matchItem(x[2],x[3]);if(!it)unmatched++;
+   priceRows.push({item_id:it?it.id:null,store_name:CR2_STORE,buy_price:x[4],checked_at:'2026-12-24',
+    source:'2026-12-24店頭買取レシート：'+x[1]+(x[3]?'（'+x[3]+'）':'')+(x[6]?' ※'+x[6]:'')+' [査定20261224-カードラッシュ2号店#'+x[0]+']',updated_by:user.email});
+  }
+  const {data:foundStore}=await sb.from('stores').select('name').eq('name',CR2_STORE).limit(1);
+  if(!foundStore||!foundStore.length)await sb.from('stores').insert({name:CR2_STORE,area:'秋葉原',station:'秋葉原',memo:'2026-12-24売却',updated_by:user.email});
+  if(priceRows.length){
+   const {error}=await sb.from('store_prices').insert(priceRows);
+   if(error)throw error;
+  }
+  const key=x=>x.item_name+'|'+(+x.amount||0)+'|'+(+x.quantity||0);
+  const expected=new Map();matchedSales.forEach(x=>expected.set(key(x),1));
+  const markedSales=(existingSales||[]).filter(x=>String(x.notes||'').includes(CR2_SALE_MARKER));
+  const unmarkedSame=(existingSales||[]).filter(x=>!String(x.notes||'').includes(CR2_SALE_MARKER)&&expected.has(key(x)));
+  if(unmarkedSame.length)throw new Error('カードラッシュ2号店で同じ売却らしき記録が既に'+unmarkedSame.length+'件あります。二重投入を避けるため中止しました。');
+  const haveSale=new Map();markedSales.forEach(x=>haveSale.set(key(x),(haveSale.get(key(x))||0)+1));
+  for(const [k,n] of haveSale){if(n>(expected.get(k)||0))throw new Error('反映済みの売却記録が想定より多いため中止しました: '+k);}
+  const missingSales=matchedSales.filter(s=>!haveSale.has(key(s)));
+  let saleChanged=false;
+  for(const s of missingSales){
+   const {error}=await sb.from('sales').insert({
+    item_id:s.item?s.item.id:null,item_name:s.item_name,quantity:s.quantity,amount:s.amount,
+    channel:CR2_STORE,sold_at:'2026-12-24',receipt_url:null,
+    notes:CR2_SALE_MARKER+' 型番:'+(s.code||'未確認')+(s.note?'／'+s.note:'')+'／単価 '+yen(s.unit)+'×'+s.quantity+'点＝'+yen(s.amount),updated_by:user.email
+   });
+   if(error)throw error;
+   saleChanged=true;
+  }
+  const groups=new Map();
+  missingSales.forEach(s=>{if(!s.item)return;const g=groups.get(s.item.id)||{item:s.item,sold:0};g.sold+=s.quantity;groups.set(s.item.id,g);});
+  const stockWarnings=[];
+  for(const g of groups.values()){
+   let current=+g.item.quantity||0;
+   if(current<g.sold){
+    stockWarnings.push(g.item.name+'（'+(g.item.code||'')+'）は在庫が売却数より少ない（現在'+current+'・売却'+g.sold+'）ため、差し引き後は0点になります。');
+    current=g.sold;
+   }
+   const finalQty=current-g.sold;
+   const {error}=await sb.from('items').update({quantity:finalQty,updated_by:user.email,updated_at:new Date().toISOString()}).eq('id',g.item.id);
+   if(error)throw error;
+   g.item.quantity=finalQty;
+  }
+  const [{data:afterPrices,error:apErr},{data:afterSales,error:asErr},{data:itemsAfter,error:iaErr},{data:allSales,error:allErr}]=await Promise.all([
+   sb.from('store_prices').select('*').eq('store_name',CR2_STORE).eq('checked_at','2026-12-24'),
+   sb.from('sales').select('*').eq('channel',CR2_STORE).eq('sold_at','2026-12-24'),
+   sb.from('items').select('quantity'),
+   sb.from('sales').select('amount,quantity,item_name,notes')
+  ]);
+  if(apErr)throw apErr;if(asErr)throw asErr;if(iaErr)throw iaErr;if(allErr)throw allErr;
+  const pMarked=(afterPrices||[]).filter(p=>/査定20261224-カードラッシュ2号店#\d+/.test(String(p.source||'')));
+  const pUnitTotal=pMarked.reduce((a,p)=>a+(+p.buy_price||0),0);
+  if(pMarked.length!==CR2_LIST.length||pUnitTotal!==cr2UnitSum)throw new Error('カードラッシュ2号店査定の確認が合いません: '+pMarked.length+'件・単価合計'+yen(pUnitTotal));
+  const sMarked=(afterSales||[]).filter(x=>String(x.notes||'').includes(CR2_SALE_MARKER));
+  const sTotal=sMarked.reduce((a,x)=>a+(+x.amount||0),0);
+  const sQty=sMarked.reduce((a,x)=>a+(+x.quantity||0),0);
+  if(sMarked.length!==CR2_LIST.length||sTotal!==cr2TotalAmt||sQty!==cr2TotalQty)throw new Error('カードラッシュ2号店売却の確認が合いません: '+sMarked.length+'件・'+sQty+'点・'+yen(sTotal));
+  if(priceRows.length){
+   const {data:logs}=await sb.from('activity').select('id').eq('action','査定記録').ilike('detail','%査定20261224-カードラッシュ2号店%').limit(1);
+   if(!(logs||[]).length)await sb.from('activity').insert({actor:user.email,action:'査定記録',detail:'カードラッシュ秋葉原2号店 査定'+CR2_LIST.length+'件（買取レシートの単価） [査定20261224-カードラッシュ2号店]'});
+  }
+  if(saleChanged){
+   const {data:slogs}=await sb.from('activity').select('id').eq('action','売却記録').ilike('detail','%カードラッシュ2号店売却20261224%').limit(1);
+   if(!(slogs||[]).length)await sb.from('activity').insert({actor:user.email,action:'売却記録',detail:'カードラッシュ秋葉原2号店 売却 21点 22,100円（レシートNo.0073・担当 中内）'+CR2_SALE_MARKER});
+  }
+  const stock=(itemsAfter||[]).reduce((a,x)=>a+(+x.quantity||0),0);
+  const saleRows=(allSales||[]).filter(x=>!isExpense(x));
+  const salesTotalAfter=saleRows.reduce((a,x)=>a+(+x.amount||0),0);
+  const salesQtyAfter=saleRows.reduce((a,x)=>a+(+x.quantity||0),0);
+  const warnings=newItemWarnings.concat(stockWarnings);
+  history.replaceState(null,'',location.pathname+location.hash);
+  await load();switchTab('sales');
+  setApplyStatus('反映完了：カードラッシュ秋葉原2号店 査定'+CR2_LIST.length+'件／売却21点・22,100円\n売上合計 '+yen(salesTotalAfter)+'（'+salesQtyAfter+'点）／在庫合計 '+stock.toLocaleString()+'点'+(unmatched?'\n在庫と照合できなかった査定'+unmatched+'件も店舗ページには記録済みです。':'')+(warnings.length?'\n注意：'+warnings.join('\n'):''),true);
+  return true;
+ }catch(err){
+  setApplyStatus('カードラッシュ2号店分の反映に失敗しました。\n'+(err&&err.message?err.message:String(err))+'\n同じURLをもう一度開くと、不足分だけ再試行します。',false);
+  return false;
+ }
+}
+
+
+
+// 2026-12-24 電車代（笹塚−小川町・都営新宿線 IC220円×往復＝440円）を出費へ登録するURL。
+// 京王線区間（京王よみうりランド−笹塚）は家族乗車券で無料のため、都営新宿線分のみ計上する。
+// ログイン済みで?apply=expense-20261224-akihabara-v1 を開くと実行する。フラグ 'pc-expense-20261224-akihabara' は成功時にだけ立てる。
+// 出費は sales へ金額マイナスで1行入れる（売上とは別表示）。
+// 再実行しても不足分だけ投入し二重記録しない。
+const AEXP_APPLY_PARAM='expense-20261224-akihabara-v1';
+const AEXP_MARKER='[電車代20261224秋葉原]';
+const AEXP_DONE_FLAG='pc-expense-20261224-akihabara';
+let aexpApplyStarted=false;
+async function maybeApplyAkihabaraExpense20261224(){
+if(aexpApplyStarted)return;
+if(new URLSearchParams(location.search).get('apply')!==AEXP_APPLY_PARAM)return;
+if(!user)return;
+if(localStorage.getItem(AEXP_DONE_FLAG))return;
+aexpApplyStarted=true;
+const ok=await runAkihabaraExpense20261224();
+if(ok)localStorage.setItem(AEXP_DONE_FLAG,'1');
+}
+async function runAkihabaraExpense20261224(){
+try{
+setApplyStatus('電車代（笹塚−小川町 往復）440円を出費に登録しています…');
+const {data:existing,error:selErr}=await sb.from('sales').select('*').eq('sold_at','2026-12-24').ilike('notes','%電車代20261224秋葉原%');
+if(selErr)throw selErr;
+const have=(existing||[]).some(x=>/電車代20261224秋葉原-#1/.test(String(x.notes||'')));
+if(!have){
+const {error}=await sb.from('sales').insert([{
+item_id:null,item_name:'交通費 笹塚駅→小川町駅 往復',quantity:1,amount:-440,
+channel:'都営新宿線（IC）',sold_at:'2026-12-24',receipt_url:null,
+notes:'[出費] 電車代20261224秋葉原-#1 笹塚駅⇔小川町駅（都営新宿線）往復 IC220円×2＝440円（京王線区間は家族乗車券で無料）',updated_by:user.email
+}]);
+if(error)throw error;
+await sb.from('activity').insert({actor:user.email,action:'出費記録',detail:'電車代 笹塚⇔小川町（都営新宿線）往復220円×2＝440円 '+AEXP_MARKER});
+}
+const {data:after,error:afterErr}=await sb.from('sales').select('*').eq('sold_at','2026-12-24').ilike('notes','%電車代20261224秋葉原%');
+if(afterErr)throw afterErr;
+const marked=(after||[]).filter(x=>/電車代20261224秋葉原-#\d+/.test(String(x.notes||'')));
+const total=marked.reduce((a,x)=>a+Math.abs(+x.amount||0),0);
+if(marked.length!==1||total!==440)throw new Error('登録後の確認で件数・合計が合いません: '+marked.length+'件・'+yen(total));
+const {data:allSales,error:allErr}=await sb.from('sales').select('amount,item_name,notes');
+if(allErr)throw allErr;
+const expRows=(allSales||[]).filter(isExpense);
+const expTotal=expRows.reduce((a,x)=>a+expenseAmt(x),0);
+const saleTotal=(allSales||[]).filter(x=>!isExpense(x)).reduce((a,x)=>a+(+x.amount||0),0);
+history.replaceState(null,'',location.pathname+location.hash);
+await load();switchTab('sales');
+const ep=document.getElementById('expensePanel');if(ep)ep.open=true;
+setApplyStatus('登録完了：電車代（笹塚駅⇔小川町駅・都営新宿線 往復）220円×2＝440円を出費に入れました\n出費合計 '+yen(expTotal)+'（'+expRows.length+'件）／売上合計 '+yen(saleTotal)+'／売上−出費 '+yen(saleTotal-expTotal),true);
+return true;
+}catch(err){
+setApplyStatus('電車代の出費登録に失敗しました。\n'+(err&&err.message?err.message:String(err))+'\n同じURLをもう一度開くと、不足分だけ再試行します。',false);
+return false;
+}
+}
+
 
 init();
 </script></body></html>
