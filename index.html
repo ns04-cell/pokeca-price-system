@@ -503,6 +503,7 @@ async function load(){resultCount&&(resultCount.textContent='読み込み中…'
  maybeApplyHareruya2Sale3_20261224();
  maybeApplyHareruya2Sale4_20261224();
  maybeApplyMagiTachikawa20261225();
+ maybeApplyRyuseiPaoTachikawa20261225();
 }
 function shopRange(it){
  const ps=storePrices.filter(p=>p.item_id===it.id&&p.buy_price!=null).map(p=>p.buy_price);
@@ -7663,5 +7664,191 @@ async function runMagiTachikawa20261225(){
  }
 }
 
+
+// 2026-12-25 竜星のPAO立川店：売却8点・1,675円（現金買取、17:25）の反映用URL。
+// ログイン済みで ?apply=ryusei-pao-tachikawa-sale-20261225-v1 を開くと実行する。
+// 1回限りフラグは localStorage の 'ryusei-pao-tachikawa-apply-20261225' を使い、ログイン済みのときだけ判定し、成功したときにだけ立てる。
+// 買取ガラポンで50%UPが当たったため、個別カード6点はレシート単価ではなく50%UP後の金額で登録する
+// （レシートのキャンペーン買取りUP 425円＝個別6点の原価合計850円の50%。UP分行は作らない。本人の指示 2026-12-25）。
+// SRバンドル（×2・400円）にはUPが掛かっていないためレシートどおり登録し、在庫差し引きはしない
+// （個別カードが特定できないため。2026-12-22 スニダンSARまとめと同じ方式）。
+// 査定（store_prices）も50%UP後の金額で登録する。マーカーで不足分だけ投入し二重記録しない。
+const RP_APPLY_PARAM='ryusei-pao-tachikawa-sale-20261225-v1';
+const RP_DONE_FLAG='ryusei-pao-tachikawa-apply-20261225';
+const RP_STORE='竜星のPAO立川店';
+const RP_DATE='2026-12-25';
+const RP_SALE_MARKER='[竜星のPAO立川売却20261225]';
+// [連番, 表示名, 照合名, 型番, 登録単価(50%UP後), 数量, レシート単価(原価), 補足]
+const RP_LIST=[
+ [1,'ワンダーパッチ（SR）','ワンダーパッチ','104/080',300,1,200,'状態D・中古。レシート表記：ﾜﾝﾀﾞｰﾊﾟｯﾁ(SR)(104/080)'],
+ [2,'ハイパーボール（SR）','ハイパーボール','216/193',75,1,50,'状態B・中古。レシート表記：ﾊｲﾊﾟｰﾎﾞｰﾙ(SR)(216/193)'],
+ [3,'ジプソ（SR）','ジプソ','M4 109/083',450,1,300,'状態F・中古。レシート表記：ｼﾞﾌﾞﾘ(SR)(109/083)・商品コード000240822196。型番109/083のSRはジプソ［M4 ニンジャスピナー］のみのためジプソと同定'],
+ [4,'メガオーダイルex（ホイル）','メガオーダイルex','169/742',150,1,100,'状態G・中古。レシート表記：ﾒｶﾞｵｰﾀﾞｲﾙex(ﾎｲﾙ)(169/742)'],
+ [5,'コダック','コダック','262/SV-P',225,1,150,'キズ有。レシート表記：ｺﾀﾞｯｸ(262/SV-P)'],
+ [6,'ルギアVSTAR（RRR）','ルギアVSTAR','080/098',75,1,50,'キズ有。レシート表記：ﾙｷﾞｱVSTAR(080/098 RRR)']
+];
+// [表示名, 数量, 単価]（レシート表記は【ポケカ】SRバンドル トウイツレアノーマル。UP対象外・個別カード特定不可のためまとめ行）
+const RP_BUNDLES=[
+ ['【ポケカ】SRバンドル（トウイツレアノーマル）',2,200]
+];
+let rpApplyStarted=false;
+async function maybeApplyRyuseiPaoTachikawa20261225(){
+ if(rpApplyStarted)return;
+ if(new URLSearchParams(location.search).get('apply')!==RP_APPLY_PARAM)return;
+ if(!user)return;
+ if(localStorage.getItem(RP_DONE_FLAG))return;
+ rpApplyStarted=true;
+ const ok=await runRyuseiPaoTachikawa20261225();
+ if(ok)localStorage.setItem(RP_DONE_FLAG,'1');
+}
+async function runRyuseiPaoTachikawa20261225(){
+ try{
+  setApplyStatus('竜星のPAO立川店の売却8点・1,675円を反映しています…');
+  const rpDetailAmt=RP_LIST.reduce((a,x)=>a+x[4]*x[5],0);
+  const rpDetailQty=RP_LIST.reduce((a,x)=>a+x[5],0);
+  const rpOrigAmt=RP_LIST.reduce((a,x)=>a+x[6]*x[5],0);
+  const rpBundleAmt=RP_BUNDLES.reduce((a,x)=>a+x[1]*x[2],0);
+  const rpBundleQty=RP_BUNDLES.reduce((a,x)=>a+x[1],0);
+  if(RP_LIST.length!==6||rpDetailAmt!==1275||rpDetailQty!==6)throw new Error('竜星のPAO立川の明細データが合いません: '+RP_LIST.length+'件・'+rpDetailQty+'点・'+yen(rpDetailAmt));
+  if(rpOrigAmt!==850||rpOrigAmt/2!==425)throw new Error('竜星のPAO立川のUP検算が合いません（原価850円の50%＝425円のはず）: 原価'+yen(rpOrigAmt));
+  if(rpBundleAmt!==400||rpBundleQty!==2)throw new Error('竜星のPAO立川のまとめ行データが合いません: '+rpBundleQty+'点・'+yen(rpBundleAmt));
+  if(rpDetailAmt+rpBundleAmt!==1675)throw new Error('竜星のPAO立川の合計検算が合いません（UP後1,275円＋バンドル400円＝1,675円のはず）');
+  const [{data:allItems,error:itemErr},{data:existingPrices,error:priceErr},{data:existingSales,error:saleErr}]=await Promise.all([
+   sb.from('items').select('*'),
+   sb.from('store_prices').select('*').eq('store_name',RP_STORE).eq('checked_at',RP_DATE),
+   sb.from('sales').select('*').eq('channel',RP_STORE).eq('sold_at',RP_DATE)
+  ]);
+  if(itemErr)throw itemErr;if(priceErr)throw priceErr;if(saleErr)throw saleErr;
+  const numPart=c=>{const m=String(c||'').match(/(\d+)\s*\/\s*(\d+|SV-P)\s*$/);return m?(+m[1])+'/'+m[2]:'';};
+  const matchCard=(base,code)=>{
+   const all=allItems||[];
+   const np=numPart(code);
+   const nameHit=it=>{const n=String(it.name||'');return n===base||n.includes(base);};
+   const tiers=[
+    all.filter(it=>nameHit(it)&&normCardCode(it.code)===normCardCode(code)),
+    all.filter(it=>nameHit(it)&&np!==''&&numPart(it.code)===np),
+    all.filter(it=>normCardCode(it.code)===normCardCode(code)),
+    all.filter(it=>nameHit(it))
+   ];
+   for(const t of tiers){if(t.length===1)return t[0];if(t.length>1)return t[0];}
+   return null;
+  };
+  // 先に売却分の在庫アイテムを解決する（未登録なら売却点数ぶんの数量で追加し、査定の照合にも使う）
+  const matchedSales=[];const newItemWarnings=[];const matchWarnings=[];
+  for(const x of RP_LIST){
+   let item=matchCard(x[2],x[3]);
+   if(item&&normCardCode(item.code)!==normCardCode(x[3]))matchWarnings.push(x[1]+'：在庫の型番表記がレシートと異なります（在庫:'+(item.code||'なし')+'／レシート:'+x[3]+'）。名前と番号で照合しました。');
+   if(!item){
+    const {data:ins,error:insErr}=await sb.from('items').insert({name:x[2],code:x[3]||'',quantity:x[5],category:'カード',condition:'',notes:'在庫未登録のため売却時に追加 '+RP_SALE_MARKER,updated_by:user.email}).select('*').single();
+    if(insErr)throw insErr;
+    item=ins;allItems.push(item);
+    newItemWarnings.push(x[1]+'（'+(x[3]||'型番未確認')+'）は在庫未登録だったため追加してから差し引きました。');
+   }
+   matchedSales.push({item_name:x[1],code:x[3],note:x[7],orig:x[6],unit:x[4],quantity:x[5],amount:x[4]*x[5],item});
+  }
+  const extraSales=[
+   {item_name:RP_BUNDLES[0][0],quantity:RP_BUNDLES[0][1],amount:RP_BUNDLES[0][1]*RP_BUNDLES[0][2],note:'レシート【ポケカ】SRバンドル（トウイツレアノーマル）単価200円×2点＝400円。買取UPの対象外のためレシートどおり登録。個別カードが特定できないためまとめ行で記録し、在庫差し引きはしない'}
+  ];
+  // 査定（store_prices）へ不足分だけ投入（特定できた6点のみ・50%UP後の金額。まとめ行は個別カードが特定できないため登録しない）
+  const havePrice=new Set((existingPrices||[]).map(p=>{const m=String(p.source||'').match(/査定20261225-竜星のPAO立川#(\d+)/);return m?+m[1]:null;}).filter(Boolean));
+  const priceRows=[];let unmatched=0;
+  for(const x of RP_LIST){
+   if(havePrice.has(x[0]))continue;
+   const ms=matchedSales.find(s=>s.item_name===x[1]);
+   const it=ms?ms.item:null;if(!it)unmatched++;
+   priceRows.push({item_id:it?it.id:null,store_name:RP_STORE,buy_price:x[4],checked_at:RP_DATE,
+    source:'2026-12-25店頭買取レシート（買取ガラポン50%UP後の金額。レシート単価'+x[6]+'円）：'+x[1]+(x[3]?'（'+x[3]+'）':'')+' [査定20261225-竜星のPAO立川#'+x[0]+']',updated_by:user.email});
+  }
+  const {data:foundStore}=await sb.from('stores').select('name').eq('name',RP_STORE).limit(1);
+  if(!foundStore||!foundStore.length)await sb.from('stores').insert({name:RP_STORE,area:'立川',station:'立川',memo:'2026-12-25売却（買取ガラポン50%UP）',updated_by:user.email});
+  if(priceRows.length){
+   const {error}=await sb.from('store_prices').insert(priceRows);
+   if(error)throw error;
+  }
+  // 売却（sales）へ不足分だけ投入し、特定できた6点の在庫を差し引く
+  const key=x=>x.item_name+'|'+(+x.amount||0)+'|'+(+x.quantity||0);
+  const allPlanned=matchedSales.map(s=>({item_name:s.item_name,quantity:s.quantity,amount:s.amount})).concat(extraSales.map(s=>({item_name:s.item_name,quantity:s.quantity,amount:s.amount})));
+  const expected=new Map();allPlanned.forEach(x=>expected.set(key(x),(expected.get(key(x))||0)+1));
+  const markedSales=(existingSales||[]).filter(x=>String(x.notes||'').includes(RP_SALE_MARKER));
+  const unmarkedSame=(existingSales||[]).filter(x=>!String(x.notes||'').includes(RP_SALE_MARKER)&&expected.has(key(x)));
+  if(unmarkedSame.length)throw new Error('竜星のPAO立川店で同じ売却らしき記録が既に'+unmarkedSame.length+'件あります。二重投入を避けるため中止しました。');
+  const haveSale=new Map();markedSales.forEach(x=>haveSale.set(key(x),(haveSale.get(key(x))||0)+1));
+  for(const [k,n] of haveSale){if(n>(expected.get(k)||0))throw new Error('反映済みの売却記録が想定より多いため中止しました: '+k);}
+  const haveCount=new Map(haveSale);
+  const takeMissing=list=>list.filter(s=>{const k=key(s);const n=haveCount.get(k)||0;if(n>0){haveCount.set(k,n-1);return false;}return true;});
+  const missingMatched=takeMissing(matchedSales);
+  const missingExtra=takeMissing(extraSales);
+  let saleChanged=false;
+  for(const s of missingMatched){
+   const {error}=await sb.from('sales').insert({
+    item_id:s.item?s.item.id:null,item_name:s.item_name,quantity:s.quantity,amount:s.amount,
+    channel:RP_STORE,sold_at:RP_DATE,receipt_url:null,
+    notes:RP_SALE_MARKER+' 型番:'+(s.code||'未確認')+(s.note?'／'+s.note:'')+'／レシート単価 '+yen(s.orig)+'×買取ガラポン50%UP＝登録単価 '+yen(s.unit)+'×'+s.quantity+'点＝'+yen(s.amount),updated_by:user.email
+   });
+   if(error)throw error;
+   saleChanged=true;
+  }
+  for(const s of missingExtra){
+   const {error}=await sb.from('sales').insert({
+    item_id:null,item_name:s.item_name,quantity:s.quantity,amount:s.amount,
+    channel:RP_STORE,sold_at:RP_DATE,receipt_url:null,
+    notes:RP_SALE_MARKER+' '+s.note,updated_by:user.email
+   });
+   if(error)throw error;
+   saleChanged=true;
+  }
+  const groups=new Map();
+  missingMatched.forEach(s=>{if(!s.item)return;const g=groups.get(s.item.id)||{item:s.item,sold:0};g.sold+=s.quantity;groups.set(s.item.id,g);});
+  const stockWarnings=[];
+  for(const g of groups.values()){
+   let current=+g.item.quantity||0;
+   if(current<g.sold){
+    stockWarnings.push(g.item.name+'（'+(g.item.code||'')+'）は在庫が売却数より少ない（現在'+current+'・売却'+g.sold+'）ため、差し引き後は0点になります。');
+    current=g.sold;
+   }
+   const finalQty=current-g.sold;
+   const {error}=await sb.from('items').update({quantity:finalQty,updated_by:user.email,updated_at:new Date().toISOString()}).eq('id',g.item.id);
+   if(error)throw error;
+   g.item.quantity=finalQty;
+  }
+  // 反映後の確認
+  const [{data:afterPrices,error:apErr},{data:afterSales,error:asErr},{data:itemsAfter,error:iaErr},{data:allSales,error:allErr}]=await Promise.all([
+   sb.from('store_prices').select('*').eq('store_name',RP_STORE).eq('checked_at',RP_DATE),
+   sb.from('sales').select('*').eq('channel',RP_STORE).eq('sold_at',RP_DATE),
+   sb.from('items').select('quantity'),
+   sb.from('sales').select('amount,quantity,item_name,notes')
+  ]);
+  if(apErr)throw apErr;if(asErr)throw asErr;if(iaErr)throw iaErr;if(allErr)throw allErr;
+  const pMarked=(afterPrices||[]).filter(p=>/査定20261225-竜星のPAO立川#\d+/.test(String(p.source||'')));
+  const pUnitTotal=pMarked.reduce((a,p)=>a+(+p.buy_price||0),0);
+  if(pMarked.length!==RP_LIST.length||pUnitTotal!==1275)throw new Error('竜星のPAO立川査定の確認が合いません: '+pMarked.length+'件・単価合計'+yen(pUnitTotal));
+  const sMarked=(afterSales||[]).filter(x=>String(x.notes||'').includes(RP_SALE_MARKER));
+  const sTotal=sMarked.reduce((a,x)=>a+(+x.amount||0),0);
+  const sQty=sMarked.reduce((a,x)=>a+(+x.quantity||0),0);
+  if(sMarked.length!==7||sTotal!==1675||sQty!==8)throw new Error('竜星のPAO立川売却の確認が合いません: '+sMarked.length+'件・'+sQty+'点・'+yen(sTotal));
+  if(priceRows.length){
+   const {data:logs}=await sb.from('activity').select('id').eq('action','査定記録').ilike('detail','%査定20261225-竜星のPAO立川%').limit(1);
+   if(!(logs||[]).length)await sb.from('activity').insert({actor:user.email,action:'査定記録',detail:'竜星のPAO立川店 査定6件（買取ガラポン50%UP後の金額） [査定20261225-竜星のPAO立川]'});
+  }
+  if(saleChanged){
+   const {data:slogs}=await sb.from('activity').select('id').eq('action','売却記録').ilike('detail','%竜星のPAO立川売却20261225%').limit(1);
+   if(!(slogs||[]).length)await sb.from('activity').insert({actor:user.email,action:'売却記録',detail:'竜星のPAO立川店 売却 8点 1,675円（2026-12-25 17:25・現金買取、買取ガラポン50%UP後の金額で登録）'+RP_SALE_MARKER});
+  }
+  const stock=(itemsAfter||[]).reduce((a,x)=>a+(+x.quantity||0),0);
+  const saleRows=(allSales||[]).filter(x=>!isExpense(x));
+  const expRows=(allSales||[]).filter(isExpense);
+  const salesTotalAfter=saleRows.reduce((a,x)=>a+(+x.amount||0),0);
+  const expTotalAfter=expRows.reduce((a,x)=>a+expenseAmt(x),0);
+  const warnings=newItemWarnings.concat(matchWarnings,stockWarnings);
+  history.replaceState(null,'',location.pathname+location.hash);
+  await load();switchTab('sales');
+  const ep=document.getElementById('expensePanel');if(ep)ep.open=true;
+  setApplyStatus('反映完了：竜星のPAO立川店 査定6件／売却8点・1,675円（買取ガラポン50%UP後の金額で登録。レシート原価合計1,250円＋UP 425円）\n売上合計 '+yen(salesTotalAfter)+'／出費合計 '+yen(expTotalAfter)+'（'+expRows.length+'件）／売上−出費 '+yen(salesTotalAfter-expTotalAfter)+'／在庫合計 '+stock.toLocaleString()+'点'+(unmatched?'\n在庫と照合できなかった査定'+unmatched+'件も店舗ページには記録済みです。':'')+(warnings.length?'\n注意：'+warnings.join('\n'):''),true);
+  return true;
+ }catch(err){
+  setApplyStatus('竜星のPAO立川店分の反映に失敗しました。\n'+(err&&err.message?err.message:String(err))+'\n同じURLをもう一度開くと、不足分だけ再試行します。',false);
+  return false;
+ }
+}
 init();
 </script></body></html>
