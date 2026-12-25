@@ -502,6 +502,7 @@ async function load(){resultCount&&(resultCount.textContent='読み込み中…'
  maybeApplyHareruya2Sale2_20261224();
  maybeApplyHareruya2Sale3_20261224();
  maybeApplyHareruya2Sale4_20261224();
+ maybeApplyMagiTachikawa20261225();
 }
 function shopRange(it){
  const ps=storePrices.filter(p=>p.item_id===it.id&&p.buy_price!=null).map(p=>p.buy_price);
@@ -7434,6 +7435,230 @@ async function runHareruya2Sale4_20261224(){
   return true;
  }catch(err){
   setApplyStatus('晴れる屋2タワー店分の反映に失敗しました。\n'+(err&&err.message?err.message:String(err))+'\n同じURLをもう一度開くと、不足分だけ再試行します。',false);
+  return false;
+ }
+}
+
+// 2026-12-25 magi立川駅前店：売却68点・12,159円（現金支払、明細小計11,580円＋5%UP 579円）と
+// 出費（アーケード汎用カード購入・実支払い8,856円）の反映用URL。
+// ログイン済みで ?apply=magi-tachikawa-sale-20261225-v1 を開くと実行する。
+// 1回限りフラグは localStorage の 'magi-tachikawa-apply-20261225' を使い、ログイン済みのときだけ判定し、成功したときにだけ立てる。
+// 査定は store_prices へ source のマーカーで不足分だけ投入し二重記録しない（buy_price はレシート明細の単価）。
+// 売却は sales へ明細どおりに登録し、5%UP分は数量0の別行に分離する（2026-12-22 マギ売却の明細修正と同じ方式）。
+// 特定できた5点だけ在庫を照合して差し引く。プレイ用まとめ行（5点＋58点）は個別カードが特定できないため
+// sales にまとめ行で記録し、在庫差し引きはしない（2026-12-22 スニダンSARまとめと同じ方式）。
+// 出費は sales へ amount マイナス＋[出費] マーカーで登録する（イーブイGX購入と同じ方式）。
+const MG_APPLY_PARAM='magi-tachikawa-sale-20261225-v1';
+const MG_DONE_FLAG='magi-tachikawa-apply-20261225';
+const MG_STORE='magi立川駅前店';
+const MG_DATE='2026-12-25';
+const MG_SALE_MARKER='[magi立川売却20261225]';
+const MG_EXP_MARKER='magi立川購入20261225';
+// [連番, 表示名, 照合名, 型番, 単価, 数量, 種別(psa/mirror), 補足]
+const MG_LIST=[
+ [1,'【PSA9】ピカチュウ（プロモ）《YU NAGABA》','ピカチュウ','208/S-P',10000,1,'psa','レシート表記：【PSA9】ピカチュウ（プロモ）《YU NAGABA》 {208/S-P} [SS]'],
+ [2,'エーフィ（モンスターボールミラー）','エーフィ','SV8a 062/187',200,1,'mirror','SV8a テラスタルフェスex'],
+ [3,'リーフィア（モンスターボールミラー）','リーフィア','SV8a 002/187',100,1,'mirror','SV8a テラスタルフェスex'],
+ [4,'シャワーズ（モンスターボールミラー）','シャワーズ','SV8a 030/187',100,1,'mirror','SV8a テラスタルフェスex'],
+ [5,'サンダース（モンスターボールミラー）','サンダース','SV8a 051/187',100,1,'mirror','SV8a テラスタルフェスex']
+];
+// [表示名, 数量, 単価]（レシート表記は【全店共通】ポケカ1,000円以下プレイ用。個別カード特定不可のためまとめ行）
+const MG_BUNDLES=[
+ ['ポケカ1,000円以下プレイ用（単価100円）',5,100],
+ ['ポケカ1,000円以下プレイ用（単価10円）',58,10]
+];
+const MG_UP_AMOUNT=579;
+const MG_EXPENSE_AMOUNT=-8856;
+let mgApplyStarted=false;
+async function maybeApplyMagiTachikawa20261225(){
+ if(mgApplyStarted)return;
+ if(new URLSearchParams(location.search).get('apply')!==MG_APPLY_PARAM)return;
+ if(!user)return;
+ if(localStorage.getItem(MG_DONE_FLAG))return;
+ mgApplyStarted=true;
+ const ok=await runMagiTachikawa20261225();
+ if(ok)localStorage.setItem(MG_DONE_FLAG,'1');
+}
+async function runMagiTachikawa20261225(){
+ try{
+  setApplyStatus('magi立川駅前店の売却68点・出費1件を反映しています…');
+  const mgDetailAmt=MG_LIST.reduce((a,x)=>a+x[4]*x[5],0);
+  const mgDetailQty=MG_LIST.reduce((a,x)=>a+x[5],0);
+  const mgBundleAmt=MG_BUNDLES.reduce((a,x)=>a+x[1]*x[2],0);
+  const mgBundleQty=MG_BUNDLES.reduce((a,x)=>a+x[1],0);
+  if(MG_LIST.length!==5||mgDetailAmt!==10500||mgDetailQty!==5)throw new Error('magi立川の明細データが合いません: '+MG_LIST.length+'件・'+mgDetailQty+'点・'+yen(mgDetailAmt));
+  if(mgBundleAmt!==1080||mgBundleQty!==63)throw new Error('magi立川のまとめ行データが合いません: '+mgBundleQty+'点・'+yen(mgBundleAmt));
+  if(mgDetailAmt+mgBundleAmt!==11580||mgDetailAmt+mgBundleAmt+MG_UP_AMOUNT!==12159)throw new Error('magi立川の合計検算が合いません（明細11,580円＋5%UP 579円＝12,159円のはず）');
+  if(9840-984!==-MG_EXPENSE_AMOUNT)throw new Error('magi立川の出費検算が合いません（9,840円−984円＝8,856円のはず）');
+  const [{data:allItems,error:itemErr},{data:existingPrices,error:priceErr},{data:existingSales,error:saleErr}]=await Promise.all([
+   sb.from('items').select('*'),
+   sb.from('store_prices').select('*').eq('store_name',MG_STORE).eq('checked_at',MG_DATE),
+   sb.from('sales').select('*').eq('channel',MG_STORE).eq('sold_at',MG_DATE)
+  ]);
+  if(itemErr)throw itemErr;if(priceErr)throw priceErr;if(saleErr)throw saleErr;
+  const numPart=c=>{const m=String(c||'').match(/(\d+)\s*\/\s*(\d+)\s*$/);return m?(+m[1])+'/'+(+m[2]):'';};
+  const matchPsa9=(name,code)=>{
+   const all=allItems||[];
+   const byCode=all.filter(it=>normCardCode(it.code)===normCardCode(code));
+   let pool=byCode.filter(it=>it.is_psa&&/9/.test(String(it.grade||'')));
+   if(pool.length)return pool[0];
+   pool=byCode.filter(it=>it.is_psa);
+   if(pool.length)return pool[0];
+   pool=all.filter(it=>it.is_psa&&/9/.test(String(it.grade||''))&&(it.name===name||/NAGABA/i.test(String(it.name||'')+' '+String(it.set_name||''))));
+   if(pool.length)return pool[0];
+   pool=byCode.filter(it=>it.name===name);
+   if(pool.length)return pool[0];
+   return null;
+  };
+  const matchMirror=(base,code)=>{
+   const all=allItems||[];
+   const np=numPart(code);
+   const isMirrorName=n=>String(n||'').includes('モンスターボールミラー');
+   const nameHit=it=>{const n=String(it.name||'');return n===base||(n.includes(base)&&(n.includes('モンスターボールミラー')||n.includes('ミラー')));};
+   const tiers=[
+    all.filter(it=>nameHit(it)&&isMirrorName(it.name)&&normCardCode(it.code)===normCardCode(code)),
+    all.filter(it=>nameHit(it)&&isMirrorName(it.name)&&np!==''&&numPart(it.code)===np),
+    all.filter(it=>nameHit(it)&&normCardCode(it.code)===normCardCode(code)),
+    all.filter(it=>nameHit(it)&&np!==''&&numPart(it.code)===np)
+   ];
+   for(const t of tiers){if(t.length)return t[0];}
+   return null;
+  };
+  // 先に売却分の在庫アイテムを解決する（未登録なら売却点数ぶんの数量で追加し、査定の照合にも使う）
+  const matchedSales=[];const newItemWarnings=[];const matchWarnings=[];
+  for(const x of MG_LIST){
+   let item=x[6]==='psa'?matchPsa9(x[2],x[3]):matchMirror(x[2],x[3]);
+   if(item&&normCardCode(item.code)!==normCardCode(x[3]))matchWarnings.push(x[1]+'：在庫の型番表記がレシートと異なります（在庫:'+(item.code||'なし')+'／レシート:'+x[3]+'）。名前と番号で照合しました。');
+   if(!item){
+    const insBase=x[6]==='psa'
+     ?{name:x[2],code:x[3]||'',quantity:x[5],category:'カード',condition:'',is_psa:true,grade:'PSA9',notes:'在庫未登録のため売却時に追加（PSA9） '+MG_SALE_MARKER,updated_by:user.email}
+     :{name:x[2]+':モンスターボールミラー',code:x[3]||'',quantity:x[5],category:'カード',condition:'',notes:'在庫未登録のため売却時に追加（モンスターボールミラー） '+MG_SALE_MARKER,updated_by:user.email};
+    const {data:ins,error:insErr}=await sb.from('items').insert(insBase).select('*').single();
+    if(insErr)throw insErr;
+    item=ins;allItems.push(item);
+    newItemWarnings.push(x[1]+'（'+(x[3]||'型番未確認')+'）は在庫未登録だったため追加してから差し引きました。');
+   }
+   matchedSales.push({item_name:x[1],code:x[3],note:x[7],unit:x[4],quantity:x[5],amount:x[4]*x[5],item});
+  }
+  const extraSales=[
+   {item_name:MG_BUNDLES[0][0],quantity:MG_BUNDLES[0][1],amount:MG_BUNDLES[0][1]*MG_BUNDLES[0][2],note:'レシート【全店共通】ポケカ1,000円以下プレイ用 単価100円×5点。個別カードが特定できないためまとめ行で記録し、在庫差し引きはしない'},
+   {item_name:MG_BUNDLES[1][0],quantity:MG_BUNDLES[1][1],amount:MG_BUNDLES[1][1]*MG_BUNDLES[1][2],note:'レシート【全店共通】ポケカ1,000円以下プレイ用 単価10円×58点。個別カードが特定できないためまとめ行で記録し、在庫差し引きはしない'},
+   {item_name:'買取5%UP分',quantity:0,amount:MG_UP_AMOUNT,note:'明細小計11,580円×5%＝579円（レシート表記「5%UP」）。明細行はレシートどおりの金額で登録し、UP分はこの行に分離。点数には含めない'}
+  ];
+  // 査定（store_prices）へ不足分だけ投入（特定できた5点のみ。まとめ行は個別カードが特定できないため登録しない）
+  const havePrice=new Set((existingPrices||[]).map(p=>{const m=String(p.source||'').match(/査定20261225-magi立川#(\d+)/);return m?+m[1]:null;}).filter(Boolean));
+  const priceRows=[];let unmatched=0;
+  for(const x of MG_LIST){
+   if(havePrice.has(x[0]))continue;
+   const ms=matchedSales.find(s=>s.item_name===x[1]);
+   const it=ms?ms.item:null;if(!it)unmatched++;
+   priceRows.push({item_id:it?it.id:null,store_name:MG_STORE,buy_price:x[4],checked_at:MG_DATE,
+    source:'2026-12-25店頭買取レシート：'+x[1]+(x[3]?'（'+x[3]+'）':'')+' [査定20261225-magi立川#'+x[0]+']',updated_by:user.email});
+  }
+  const {data:foundStore}=await sb.from('stores').select('name').eq('name',MG_STORE).limit(1);
+  if(!foundStore||!foundStore.length)await sb.from('stores').insert({name:MG_STORE,area:'立川',station:'立川',memo:'2026-12-25売却・購入',updated_by:user.email});
+  if(priceRows.length){
+   const {error}=await sb.from('store_prices').insert(priceRows);
+   if(error)throw error;
+  }
+  // 売却（sales）へ不足分だけ投入し、特定できた5点の在庫を差し引く
+  const key=x=>x.item_name+'|'+(+x.amount||0)+'|'+(+x.quantity||0);
+  const allPlanned=matchedSales.map(s=>({item_name:s.item_name,quantity:s.quantity,amount:s.amount})).concat(extraSales.map(s=>({item_name:s.item_name,quantity:s.quantity,amount:s.amount})));
+  const expected=new Map();allPlanned.forEach(x=>expected.set(key(x),(expected.get(key(x))||0)+1));
+  const markedSales=(existingSales||[]).filter(x=>String(x.notes||'').includes(MG_SALE_MARKER));
+  const unmarkedSame=(existingSales||[]).filter(x=>!String(x.notes||'').includes(MG_SALE_MARKER)&&expected.has(key(x)));
+  if(unmarkedSame.length)throw new Error('magi立川駅前店で同じ売却らしき記録が既に'+unmarkedSame.length+'件あります。二重投入を避けるため中止しました。');
+  const haveSale=new Map();markedSales.forEach(x=>haveSale.set(key(x),(haveSale.get(key(x))||0)+1));
+  for(const [k,n] of haveSale){if(n>(expected.get(k)||0))throw new Error('反映済みの売却記録が想定より多いため中止しました: '+k);}
+  const haveCount=new Map(haveSale);
+  const takeMissing=list=>list.filter(s=>{const k=key(s);const n=haveCount.get(k)||0;if(n>0){haveCount.set(k,n-1);return false;}return true;});
+  const missingMatched=takeMissing(matchedSales);
+  const missingExtra=takeMissing(extraSales);
+  let saleChanged=false;
+  for(const s of missingMatched){
+   const {error}=await sb.from('sales').insert({
+    item_id:s.item?s.item.id:null,item_name:s.item_name,quantity:s.quantity,amount:s.amount,
+    channel:MG_STORE,sold_at:MG_DATE,receipt_url:null,
+    notes:MG_SALE_MARKER+' 型番:'+(s.code||'未確認')+(s.note?'／'+s.note:'')+'／単価 '+yen(s.unit)+'×'+s.quantity+'点＝'+yen(s.amount)+'（明細どおり。5%UP分は別行に分離）',updated_by:user.email
+   });
+   if(error)throw error;
+   saleChanged=true;
+  }
+  for(const s of missingExtra){
+   const {error}=await sb.from('sales').insert({
+    item_id:null,item_name:s.item_name,quantity:s.quantity,amount:s.amount,
+    channel:MG_STORE,sold_at:MG_DATE,receipt_url:null,
+    notes:MG_SALE_MARKER+' '+s.note,updated_by:user.email
+   });
+   if(error)throw error;
+   saleChanged=true;
+  }
+  const groups=new Map();
+  missingMatched.forEach(s=>{if(!s.item)return;const g=groups.get(s.item.id)||{item:s.item,sold:0};g.sold+=s.quantity;groups.set(s.item.id,g);});
+  const stockWarnings=[];
+  for(const g of groups.values()){
+   let current=+g.item.quantity||0;
+   if(current<g.sold){
+    stockWarnings.push(g.item.name+'（'+(g.item.code||'')+'）は在庫が売却数より少ない（現在'+current+'・売却'+g.sold+'）ため、差し引き後は0点になります。');
+    current=g.sold;
+   }
+   const finalQty=current-g.sold;
+   const {error}=await sb.from('items').update({quantity:finalQty,updated_by:user.email,updated_at:new Date().toISOString()}).eq('id',g.item.id);
+   if(error)throw error;
+   g.item.quantity=finalQty;
+  }
+  // 出費（sales へ amount マイナスで登録。アーケード汎用カードはポケカ在庫へは追加しない）
+  const haveExp=(existingSales||[]).some(x=>String(x.notes||'').includes(MG_EXP_MARKER+'-#1'));
+  let expChanged=false;
+  if(!haveExp){
+   const {error}=await sb.from('sales').insert({
+    item_id:null,item_name:'【出費】アーケード汎用カード購入',quantity:100,amount:MG_EXPENSE_AMOUNT,
+    channel:MG_STORE,sold_at:MG_DATE,receipt_url:null,
+    notes:'[出費] '+MG_EXP_MARKER+'-#1 【販売用】アーケード汎用 単価100円×98点＋単価20円×2点＝小計9,840円、10%OFF −984円＝実支払い8,856円（現金、2026-12-25 16:44）',updated_by:user.email
+   });
+   if(error)throw error;
+   expChanged=true;
+   await sb.from('activity').insert({actor:user.email,action:'出費記録',detail:'magi立川駅前店 アーケード汎用カード購入 実支払い8,856円（小計9,840円、10%OFF −984円、現金） [出費] '+MG_EXP_MARKER});
+  }
+  // 反映後の確認
+  const [{data:afterPrices,error:apErr},{data:afterSales,error:asErr},{data:itemsAfter,error:iaErr},{data:allSales,error:allErr}]=await Promise.all([
+   sb.from('store_prices').select('*').eq('store_name',MG_STORE).eq('checked_at',MG_DATE),
+   sb.from('sales').select('*').eq('channel',MG_STORE).eq('sold_at',MG_DATE),
+   sb.from('items').select('quantity'),
+   sb.from('sales').select('amount,quantity,item_name,notes')
+  ]);
+  if(apErr)throw apErr;if(asErr)throw asErr;if(iaErr)throw iaErr;if(allErr)throw allErr;
+  const pMarked=(afterPrices||[]).filter(p=>/査定20261225-magi立川#\d+/.test(String(p.source||'')));
+  const pUnitTotal=pMarked.reduce((a,p)=>a+(+p.buy_price||0),0);
+  if(pMarked.length!==MG_LIST.length||pUnitTotal!==10500)throw new Error('magi立川査定の確認が合いません: '+pMarked.length+'件・単価合計'+yen(pUnitTotal));
+  const sMarked=(afterSales||[]).filter(x=>String(x.notes||'').includes(MG_SALE_MARKER));
+  const sTotal=sMarked.reduce((a,x)=>a+(+x.amount||0),0);
+  const sQty=sMarked.reduce((a,x)=>a+(+x.quantity||0),0);
+  if(sMarked.length!==8||sTotal!==12159||sQty!==68)throw new Error('magi立川売却の確認が合いません: '+sMarked.length+'件・'+sQty+'点・'+yen(sTotal));
+  const eMarked=(afterSales||[]).filter(x=>String(x.notes||'').includes(MG_EXP_MARKER));
+  const eTotal=eMarked.reduce((a,x)=>a+Math.abs(+x.amount||0),0);
+  if(eMarked.length!==1||eTotal!==8856)throw new Error('magi立川出費の確認が合いません: '+eMarked.length+'件・'+yen(eTotal));
+  if(priceRows.length){
+   const {data:logs}=await sb.from('activity').select('id').eq('action','査定記録').ilike('detail','%査定20261225-magi立川%').limit(1);
+   if(!(logs||[]).length)await sb.from('activity').insert({actor:user.email,action:'査定記録',detail:'magi立川駅前店 査定5件（買取レシートの単価） [査定20261225-magi立川]'});
+  }
+  if(saleChanged){
+   const {data:slogs}=await sb.from('activity').select('id').eq('action','売却記録').ilike('detail','%magi立川売却20261225%').limit(1);
+   if(!(slogs||[]).length)await sb.from('activity').insert({actor:user.email,action:'売却記録',detail:'magi立川駅前店 売却 68点 12,159円（2026-12-25 16:47・現金支払、明細11,580円＋5%UP 579円）'+MG_SALE_MARKER});
+  }
+  const stock=(itemsAfter||[]).reduce((a,x)=>a+(+x.quantity||0),0);
+  const saleRows=(allSales||[]).filter(x=>!isExpense(x));
+  const expRows=(allSales||[]).filter(isExpense);
+  const salesTotalAfter=saleRows.reduce((a,x)=>a+(+x.amount||0),0);
+  const expTotalAfter=expRows.reduce((a,x)=>a+expenseAmt(x),0);
+  const warnings=newItemWarnings.concat(matchWarnings,stockWarnings);
+  history.replaceState(null,'',location.pathname+location.hash);
+  await load();switchTab('sales');
+  const ep=document.getElementById('expensePanel');if(ep)ep.open=true;
+  setApplyStatus('反映完了：magi立川駅前店 査定5件／売却68点・12,159円（明細11,580円＋5%UP 579円）／出費8,856円\n売上合計 '+yen(salesTotalAfter)+'／出費合計 '+yen(expTotalAfter)+'（'+expRows.length+'件）／売上−出費 '+yen(salesTotalAfter-expTotalAfter)+'／在庫合計 '+stock.toLocaleString()+'点'+(unmatched?'\n在庫と照合できなかった査定'+unmatched+'件も店舗ページには記録済みです。':'')+(warnings.length?'\n注意：'+warnings.join('\n'):''),true);
+  return true;
+ }catch(err){
+  setApplyStatus('magi立川駅前店分の反映に失敗しました。\n'+(err&&err.message?err.message:String(err))+'\n同じURLをもう一度開くと、不足分だけ再試行します。',false);
   return false;
  }
 }
