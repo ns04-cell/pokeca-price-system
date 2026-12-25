@@ -817,7 +817,7 @@ function renderSales(){
  const spAfter=splitSum(sales.filter(x=>String(x.sold_at||'')>=SPLIT_BOUNDARY));
  const spAll={s:spBefore.s+spAfter.s,e:spBefore.e+spAfter.e,net:spBefore.net+spAfter.net};
  const sgHTML=(title,g)=>`<div class="splitGroup"><p class="sgTitle">${title}</p><div class="sgLine"><span>売上</span><span class="sgAmt sgSale">${yen(g.s)}</span></div><div class="sgLine"><span>出費</span><span class="sgAmt sgExp">${yen(g.e)}</span></div><div class="sgLine sgNetLine"><span>純額（売上 − 出費）</span><span class="sgAmt sgNet">${yen(g.net)}</span></div></div>`;
- splitSummary.innerHTML=sgHTML('これまで（12月21日まで）・分配済み',spBefore)+sgHTML('今日以降（12月22日から）・残り売上の分',spAfter)+sgHTML('全部合計',spAll);
+ splitSummary.innerHTML=sgHTML('これまで（12月21日まで）・分配済み',spBefore)+sgHTML('今日以降（12月22日から）・残り売上の分',spAfter)+`<div class="splitGroup"><p class="sgTitle">精算メモ（12月25日に確認）</p><div class="sgLine"><span>出費のうち、売上現金から出た分</span><span class="sgAmt sgExp">¥4,159</span></div><div class="sgLine"><span>本人の別財布・Suica等で払った分（現金は減っていない）</span><span class="sgAmt">¥7,515</span></div><div class="sgLine sgNetLine"><span>手元現金（売上 − 現金から出た出費）</span><span class="sgAmt sgNet">¥700,930</span></div></div>`+sgHTML('全部合計',spAll);
  const days=[...new Set(saleRows.map(x=>x.sold_at).filter(Boolean))].sort();
  salesPeriod.innerHTML=days.length?fmtDayFull(days[0])+' 〜<br>'+fmtDayFull(days[days.length-1]):'まだありません';
  const nowD=new Date();const ym=nowD.getFullYear()+'-'+String(nowD.getMonth()+1).padStart(2,'0');
