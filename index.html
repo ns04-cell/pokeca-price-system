@@ -504,6 +504,7 @@ async function load(){resultCount&&(resultCount.textContent='読み込み中…'
  maybeApplyHareruya2Sale4_20261224();
  maybeApplyMagiTachikawa20261225();
  maybeApplyRyuseiPaoTachikawa20261225();
+ maybeApplyHareruya2Tachikawa20261225();
 }
 function shopRange(it){
  const ps=storePrices.filter(p=>p.item_id===it.id&&p.buy_price!=null).map(p=>p.buy_price);
@@ -7850,5 +7851,231 @@ async function runRyuseiPaoTachikawa20261225(){
   return false;
  }
 }
+// 2026-12-25 晴れる屋2 立川店：売却129点・39,690円（現金支払、18:05）の反映用URL。
+// ログイン済みで ?apply=hareruya2-tachikawa-sale-20261225-v1 を開くと実行する。
+// 1回限りフラグは localStorage の 'hareruya2-tachikawa-apply-20261225' を使い、ログイン済みのときだけ判定し、成功したときにだけ立てる。
+// 店舗名は既存の命名規則（晴れる屋2 秋葉原タワー店／秋葉原アネックス店）に合わせて「晴れる屋2 立川店」とする（立川店は初登録）。
+// レシートの金額は単価表示で、全66行の単価×点数の合計が買取合計39,690円と一致することを検算済み。
+// 価格の対応付けは「名称・コードの直後にある金額がその商品の単価」で統一した（写真の傾きで隣行とずれやすい箇所は
+// 拡大画像でコードと金額の対応を確認済み。例：ロケット団のアテナSR=300円、レックウザVMAX UR=4,200円、ヒナツSR=200円）。
+// レシート内に同商品が2行あるもの（リーリエのピッピex RR 4点行と1点行／プライムキャッチャーACE 1点行と4点行）は行ごとに登録する。
+// 査定は store_prices へ source のマーカー [査定20261225-晴れる屋2立川#N] で不足分だけ投入し二重記録しない（buy_price は単価）。
+// 売却は sales へ明細どおりに登録し、在庫を名前＋型番で照合して差し引く（未登録なら追加してから差し引く従来方式）。
+const HT_APPLY_PARAM='hareruya2-tachikawa-sale-20261225-v1';
+const HT_DONE_FLAG='hareruya2-tachikawa-apply-20261225';
+const HT_STORE='晴れる屋2 立川店';
+const HT_DATE='2026-12-25';
+const HT_SALE_MARKER='[晴れる屋2立川売却20261225]';
+// [連番, 表示名, 照合名, 型番, 単価, 数量, 補足]
+const HT_LIST=[
+ [1,'ポケモンカード151 カードファイルセット フシギバナ・リザードン・カメックス','ポケモンカード151 カードファイルセット','',8000,1,'レシート表記：【SV】ポケモンカード151 カードファイルセット フシギバナ・リザードン・カメックス（未開封）'],
+ [2,'シロナのガブリアスex RR','シロナのガブリアスex','M2a 090/193',50,2,'レシート表記：シロナのガブリアスex(RR){闘}〈090/193〉[M2a]'],
+ [3,'Nのゾロアークex RR','Nのゾロアークex','M2a 112/193',30,5,'レシート表記：Nのゾロアークex(RR){悪}〈112/193〉[M2a]'],
+ [4,'メガリザードンXex RR','メガリザードンXex','M2 013/080',200,1,'レシート表記：メガリザードンXex(RR){炎}〈013/080〉[M2]'],
+ [5,'リーリエのピッピex RR','リーリエのピッピex','M2a 060/193',30,4,'レシート表記：リーリエのピッピex(RR){超}〈060/193〉[M2a]（レシート内に同商品が2行あり、これは4点の行）'],
+ [6,'メガレックウザex RR','メガレックウザex','M6 058/076',30,1,'レシート表記：メガレックウザex(RR){無}〈058/076〉[M6]'],
+ [7,'メガガルーラex RR','メガガルーラex','M1S 051/063',50,2,'レシート表記：メガガルーラex(RR){無}〈051/063〉[M1S]'],
+ [8,'フシギダネ AR','フシギダネ','M1L 064/063',250,2,'レシート表記：フシギダネ(AR){草}〈064/063〉[M1L]'],
+ [9,'プライムキャッチャー(-)','プライムキャッチャー','MA 022/043',30,1,'レシート表記：プライムキャッチャー(-){グッズ}〈022/043〉[MA]'],
+ [10,'マキシマムベルト(-)','マキシマムベルト','MA 031/043',10,1,'レシート表記：マキシマムベルト(-){グッズ}〈031/043〉[MA]'],
+ [11,'モモワロウex SR','モモワロウex','SV6a 082/064',200,1,'レシート表記：モモワロウex(SR){悪}〈082/064〉[SV6a]'],
+ [12,'オーガポンかまどのめんex SR','オーガポンかまどのめんex','SV6 115/101',200,1,'レシート表記：オーガポンかまどのめんex(SR){炎}〈115/101〉[SV6]'],
+ [13,'Nの筋書き SR','Nの筋書き','SV11B 165/086',500,3,'レシート表記：Nの筋書き(SR){サポート}〈165/086〉[SV11B]'],
+ [14,'エリカの招待 SR','エリカの招待','SV2a 196/165',1800,1,'レシート表記：エリカの招待(SR){サポート}〈196/165〉[SV2a]'],
+ [15,'ナンジャモ SR','ナンジャモ','SV2D 091/071',2600,1,'レシート表記：ナンジャモ(SR){サポート}〈091/071〉[SV2D]'],
+ [16,'メロコ SR','メロコ','SV8a 198/187',200,1,'レシート表記：メロコ(SR){サポート}〈198/187〉[SV8a]'],
+ [17,'アクロマの執念 SR','アクロマの執念','SV6a 083/064',200,1,'レシート表記：アクロマの執念(SR){サポート}〈083/064〉[SV6a]'],
+ [18,'ドラセナ SR','ドラセナ','SV7a 085/064',200,1,'レシート表記：ドラセナ(SR){サポート}〈085/064〉[SV7a]'],
+ [19,'探検家の先導 SR','探検家の先導','SV5K 090/071',200,1,'レシート表記：探検家の先導(SR){サポート}〈090/071〉[SV5K]'],
+ [20,'レホール SR','レホール','SV8a 199/187',200,1,'レシート表記：レホール(SR){サポート}〈199/187〉[SV8a]'],
+ [21,'怖いお兄さん SR','怖いお兄さん','SV9 122/100',200,1,'レシート表記：怖いお兄さん(SR){サポート}〈122/100〉[SV9]'],
+ [22,'ロケット団のアテナ SR','ロケット団のアテナ','SV10 119/098',300,1,'レシート表記：ロケット団のアテナ(SR){サポート}〈119/098〉[SV10]'],
+ [23,'シロナのガブリアスex RR','シロナのガブリアスex','SV9a 044/063',30,1,'レシート表記：シロナのガブリアスex(RR){闘}〈044/063〉[SV9a]'],
+ [24,'ゲッコウガex RR','ゲッコウガex','SV5a 045/066',30,5,'レシート表記：ゲッコウガex(RR){闘}〈045/066〉[SV5a]'],
+ [25,'ゲンガーex RR','ゲンガーex','SV5K 047/071',100,1,'レシート表記：ゲンガーex(RR){悪}〈047/071〉[SV5K]'],
+ [26,'モモワロウex RR','モモワロウex','SV6a 039/064',30,3,'レシート表記：モモワロウex(RR){悪}〈039/064〉[SV6a]'],
+ [27,'リーリエのピッピex RR','リーリエのピッピex','M2a 060/193',30,1,'レシート表記：リーリエのピッピex(RR){超}〈060/193〉[M2a]（レシート内に同商品が2行あり、これは1点の行）'],
+ [28,'ラティアスex RR','ラティアスex','SV7a 019/064',30,2,'レシート表記：ラティアスex(RR){超}〈019/064〉[SV7a]'],
+ [29,'ニンフィアex RR','ニンフィアex','SV8a 069/187',100,3,'レシート表記：ニンフィアex(RR){超}〈069/187〉[SV8a]'],
+ [30,'ブラッキーex RR','ブラッキーex','SV8a 093/187',100,3,'レシート表記：ブラッキーex(RR){悪}〈093/187〉[SV8a]'],
+ [31,'ブースターex RR','ブースターex','SV8a 022/187',50,2,'レシート表記：ブースターex(RR){炎}〈022/187〉[SV8a]'],
+ [32,'リーフィアex RR','リーフィアex','SV8a 003/187',30,9,'レシート表記：リーフィアex(RR){草}〈003/187〉[SV8a]'],
+ [33,'サンダースex RR','サンダースex','SV8a 052/187',30,5,'レシート表記：サンダースex(RR){雷}〈052/187〉[SV8a]'],
+ [34,'ゼラオラ AR','ゼラオラ','SV7 109/102',250,1,'レシート表記：ゼラオラ(AR){雷}〈109/102〉[SV7]'],
+ [35,'レアコイル AR','レアコイル','SV8 112/106',500,4,'レシート表記：レアコイル(AR){雷}〈112/106〉[SV8]'],
+ [36,'リーリエのアブリボン AR','リーリエのアブリボン','SV9 105/100',200,4,'レシート表記：リーリエのアブリボン(AR){超}〈105/100〉[SV9]'],
+ [37,'ロケット団のヤミカラス AR','ロケット団のヤミカラス','SV10 106/098',200,3,'レシート表記：ロケット団のヤミカラス(AR){悪}〈106/098〉[SV10]'],
+ [38,'ロケット団のヘルガー AR','ロケット団のヘルガー','SV10 100/098',300,3,'レシート表記：ロケット団のヘルガー(AR){炎}〈100/098〉[SV10]'],
+ [39,'パチリス AR','パチリス','SV1V 084/078',250,3,'レシート表記：パチリス(AR){雷}〈084/078〉[SV1V]'],
+ [40,'バチュル AR','バチュル','SV3a 067/062',250,1,'レシート表記：バチュル(AR){雷}〈067/062〉[SV3a]'],
+ [41,'プラスル AR','プラスル','SV3a 065/062',1500,2,'レシート表記：プラスル(AR){雷}〈065/062〉[SV3a]'],
+ [42,'マイナン AR','マイナン','SV3a 066/062',1400,1,'レシート表記：マイナン(AR){雷}〈066/062〉[SV3a]'],
+ [43,'デンチュラ AR','デンチュラ','SV11W 114/086',450,1,'レシート表記：デンチュラ(AR){雷}〈114/086〉[SV11W]'],
+ [44,'プライムキャッチャー(ACE)','プライムキャッチャー','SV8a 148/187',10,1,'レシート表記：プライムキャッチャー(ACE){グッズ}〈148/187〉[SV8a]（レシート内に同商品が2行あり、これは1点の行）'],
+ [45,'レガシーエネルギー(D)','レガシーエネルギー','SVN 045/045',10,6,'レシート表記：レガシーエネルギー(D){エネルギー}〈045/045〉[SVN]'],
+ [46,'レガシーエネルギー(ACE)','レガシーエネルギー','SV8a 187/187',10,2,'レシート表記：レガシーエネルギー(ACE){エネルギー}〈187/187〉[SV8a]'],
+ [47,'ニュートラルセンター(ACE)','ニュートラルセンター','SV6a 063/064',10,2,'レシート表記：ニュートラルセンター(ACE){スタジアム}〈063/064〉[SV6a]'],
+ [48,'マキシマムベルト(D)','マキシマムベルト','SVN 027/045',10,2,'レシート表記：マキシマムベルト(D){グッズ}〈027/045〉[SVN]'],
+ [49,'プライムキャッチャー(ACE)','プライムキャッチャー','SV8a 148/187',10,4,'レシート表記：プライムキャッチャー(ACE){グッズ}〈148/187〉[SV8a]（レシート内に同商品が2行あり、これは4点の行）'],
+ [50,'プライムキャッチャー(D)','プライムキャッチャー','SVN 020/045',10,2,'レシート表記：プライムキャッチャー(D){グッズ}〈020/045〉[SVN]'],
+ [51,'マスターボール(D)','マスターボール','SVHM 032/053',10,1,'レシート表記：マスターボール(D){グッズ}〈032/053〉[SVHM]'],
+ [52,'パーフェクトミキサー(D)','パーフェクトミキサー','SVLS 014/022',100,1,'レシート表記：パーフェクトミキサー(D){グッズ}〈014/022〉[SVLS]'],
+ [53,'リッチエネルギー(ACE)','リッチエネルギー','SV7a 064/064',10,2,'レシート表記：リッチエネルギー(ACE){エネルギー}〈064/064〉[SV7a]'],
+ [54,'偉大な大樹(ACE)','偉大な大樹','SV7 101/102',50,2,'レシート表記：偉大な大樹(ACE){スタジアム}〈101/102〉[SV7]'],
+ [55,'プレシャスキャリー(D)','プレシャスキャリー','SVLN 015/022',700,1,'レシート表記：プレシャスキャリー(D){グッズ}〈015/022〉[SVLN]'],
+ [56,'インテレオン UR','インテレオン','S6a 098/069',550,1,'レシート表記：インテレオン(UR){水}〈098/069〉[S6a]'],
+ [57,'ポケモンごっこ SR','ポケモンごっこ','S4a 197/190',1600,1,'レシート表記：ポケモンごっこ(SR){サポート}〈197/190〉[S4a]'],
+ [58,'ヒスイの仲間たち SR','ヒスイの仲間たち','S12a 249/172',300,1,'レシート表記：ヒスイの仲間たち(SR){サポート}〈249/172〉[S12a]'],
+ [59,'ドラピオンV SAR','ドラピオンV','S12a 227/172',500,1,'レシート表記：ドラピオンV(SAR){悪}〈227/172〉[S12a]'],
+ [60,'デオキシス AR','デオキシス','S12a 185/172',400,1,'レシート表記：デオキシス(AR){超}〈185/172〉[S12a]'],
+ [61,'レックウザVMAX UR','レックウザVMAX','S8b 284/184',4200,1,'レシート表記：レックウザVMAX(UR){ドラゴン}〈284/184〉[S8b]'],
+ [62,'ヒナツ SR','ヒナツ','S10a 086/071',200,1,'レシート表記：ヒナツ(SR){サポート}〈086/071〉[S10a]'],
+ [63,'ポケモンブリーダーの育成 SR','ポケモンブリーダーの育成','S2a 078/070',600,1,'レシート表記：ポケモンブリーダーの育成(SR){サポート}〈078/070〉[S2a]'],
+ [64,'カウンターキャッチャー UR','カウンターキャッチャー','SV4M 094/066',700,1,'レシート表記：カウンターキャッチャー(UR){グッズ}〈094/066〉[SV4M]'],
+ [65,'カイリキーVMAX HR','カイリキーVMAX','S10D 081/067',200,1,'レシート表記：カイリキーVMAX(HR){闘}〈081/067〉[S10D]'],
+ [66,'シャンデラVMAX:エラー版 HR','シャンデラVMAX','S8 116/100',300,1,'レシート表記：シャンデラVMAX:エラー版(HR){炎}〈116/100〉[S8]']
+];
+let htApplyStarted=false;
+async function maybeApplyHareruya2Tachikawa20261225(){
+ if(htApplyStarted)return;
+ if(new URLSearchParams(location.search).get('apply')!==HT_APPLY_PARAM)return;
+ if(!user)return;
+ if(localStorage.getItem(HT_DONE_FLAG))return;
+ htApplyStarted=true;
+ const ok=await runHareruya2Tachikawa20261225();
+ if(ok)localStorage.setItem(HT_DONE_FLAG,'1');
+}
+async function runHareruya2Tachikawa20261225(){
+ try{
+  setApplyStatus('晴れる屋2 立川店の売却129点・39,690円を反映しています…');
+  const htTotalAmt=HT_LIST.reduce((a,x)=>a+x[4]*x[5],0);
+  const htTotalQty=HT_LIST.reduce((a,x)=>a+x[5],0);
+  const htUnitSum=HT_LIST.reduce((a,x)=>a+x[4],0);
+  if(HT_LIST.length!==66||htTotalAmt!==39690||htTotalQty!==129||htUnitSum!==31830)throw new Error('晴れる屋2立川の売却データが合いません: '+HT_LIST.length+'件・'+htTotalQty+'点・'+yen(htTotalAmt));
+  const [{data:allItems,error:itemErr},{data:existingPrices,error:priceErr},{data:existingSales,error:saleErr}]=await Promise.all([
+   sb.from('items').select('*'),
+   sb.from('store_prices').select('*').eq('store_name',HT_STORE).eq('checked_at',HT_DATE),
+   sb.from('sales').select('*').eq('channel',HT_STORE).eq('sold_at',HT_DATE)
+  ]);
+  if(itemErr)throw itemErr;if(priceErr)throw priceErr;if(saleErr)throw saleErr;
+  const numPart=c=>{const m=String(c||'').match(/(\d+)\s*\/\s*(\d+|SV-P)\s*$/);return m?(+m[1])+'/'+m[2]:'';};
+  const matchCard=(base,code)=>{
+   const all=allItems||[];
+   const np=numPart(code);
+   const nameHit=it=>{const n=String(it.name||'');return n===base||n.includes(base);};
+   const tiers=[
+    all.filter(it=>nameHit(it)&&normCardCode(it.code)===normCardCode(code)),
+    all.filter(it=>nameHit(it)&&np!==''&&numPart(it.code)===np),
+    all.filter(it=>normCardCode(it.code)===normCardCode(code)&&String(code||'')!==''),
+    all.filter(it=>nameHit(it))
+   ];
+   for(const t of tiers){if(t.length)return t[0];}
+   return null;
+  };
+  // 先に売却分の在庫アイテムを解決する（未登録なら売却点数ぶんの数量で追加し、査定の照合にも使う）
+  const matchedSales=[];const newItemWarnings=[];const matchWarnings=[];
+  for(const x of HT_LIST){
+   let item=matchCard(x[2],x[3]);
+   if(item&&String(x[3]||'')!==''&&normCardCode(item.code)!==normCardCode(x[3]))matchWarnings.push(x[1]+'：在庫の型番表記がレシートと異なります（在庫:'+(item.code||'なし')+'／レシート:'+x[3]+'）。名前と番号で照合しました。');
+   if(!item){
+    const {data:ins,error:insErr}=await sb.from('items').insert({name:x[2],code:x[3]||'',quantity:x[5],category:'カード',condition:'',notes:'在庫未登録のため売却時に追加 '+HT_SALE_MARKER,updated_by:user.email}).select('*').single();
+    if(insErr)throw insErr;
+    item=ins;allItems.push(item);
+    newItemWarnings.push(x[1]+'（'+(x[3]||'型番未確認')+'）は在庫未登録だったため追加してから差し引きました。');
+   }
+   matchedSales.push({item_name:x[1],code:x[3],note:x[6],unit:x[4],quantity:x[5],amount:x[4]*x[5],item});
+  }
+  // 査定（store_prices）へ不足分だけ投入
+  const havePrice=new Set((existingPrices||[]).map(p=>{const m=String(p.source||'').match(/査定20261225-晴れる屋2立川#(\d+)/);return m?+m[1]:null;}).filter(Boolean));
+  const priceRows=[];let unmatched=0;
+  for(const x of HT_LIST){
+   if(havePrice.has(x[0]))continue;
+   const ms=matchedSales.find(s=>s.item_name===x[1]&&s.unit===x[4]&&s.quantity===x[5]);
+   const it=ms?ms.item:null;if(!it)unmatched++;
+   priceRows.push({item_id:it?it.id:null,store_name:HT_STORE,buy_price:x[4],checked_at:HT_DATE,
+    source:'2026-12-25店頭買取レシート：'+x[1]+(x[3]?'（'+x[3]+'）':'')+' [査定20261225-晴れる屋2立川#'+x[0]+']',updated_by:user.email});
+  }
+  const {data:foundStore}=await sb.from('stores').select('name').eq('name',HT_STORE).limit(1);
+  if(!foundStore||!foundStore.length)await sb.from('stores').insert({name:HT_STORE,area:'立川',station:'立川',memo:'2026-12-25売却（MEGAドン・キホーテ立川店5階）',updated_by:user.email});
+  if(priceRows.length){
+   const {error}=await sb.from('store_prices').insert(priceRows);
+   if(error)throw error;
+  }
+  // 売却（sales）へ不足分だけ投入し、在庫を差し引く
+  const key=x=>x.item_name+'|'+(+x.amount||0)+'|'+(+x.quantity||0);
+  const allPlanned=matchedSales.map(s=>({item_name:s.item_name,quantity:s.quantity,amount:s.amount}));
+  const expected=new Map();allPlanned.forEach(x=>expected.set(key(x),(expected.get(key(x))||0)+1));
+  const markedSales=(existingSales||[]).filter(x=>String(x.notes||'').includes(HT_SALE_MARKER));
+  const unmarkedSame=(existingSales||[]).filter(x=>!String(x.notes||'').includes(HT_SALE_MARKER)&&expected.has(key(x)));
+  if(unmarkedSame.length)throw new Error('晴れる屋2 立川店で同じ売却らしき記録が既に'+unmarkedSame.length+'件あります。二重投入を避けるため中止しました。');
+  const haveSale=new Map();markedSales.forEach(x=>haveSale.set(key(x),(haveSale.get(key(x))||0)+1));
+  for(const [k,n] of haveSale){if(n>(expected.get(k)||0))throw new Error('反映済みの売却記録が想定より多いため中止しました: '+k);}
+  const haveCount=new Map(haveSale);
+  const takeMissing=list=>list.filter(s=>{const k=key(s);const n=haveCount.get(k)||0;if(n>0){haveCount.set(k,n-1);return false;}return true;});
+  const missingMatched=takeMissing(matchedSales);
+  let saleChanged=false;
+  for(const s of missingMatched){
+   const {error}=await sb.from('sales').insert({
+    item_id:s.item?s.item.id:null,item_name:s.item_name,quantity:s.quantity,amount:s.amount,
+    channel:HT_STORE,sold_at:HT_DATE,receipt_url:null,
+    notes:HT_SALE_MARKER+' 型番:'+(s.code||'未確認')+(s.note?'／'+s.note:'')+'／単価 '+yen(s.unit)+'×'+s.quantity+'点＝'+yen(s.amount),updated_by:user.email
+   });
+   if(error)throw error;
+   saleChanged=true;
+  }
+  const groups=new Map();
+  missingMatched.forEach(s=>{if(!s.item)return;const g=groups.get(s.item.id)||{item:s.item,sold:0};g.sold+=s.quantity;groups.set(s.item.id,g);});
+  const stockWarnings=[];
+  for(const g of groups.values()){
+   let current=+g.item.quantity||0;
+   if(current<g.sold){
+    stockWarnings.push(g.item.name+'（'+(g.item.code||'')+'）は在庫が売却数より少ない（現在'+current+'・売却'+g.sold+'）ため、差し引き後は0点になります。');
+    current=g.sold;
+   }
+   const finalQty=current-g.sold;
+   const {error}=await sb.from('items').update({quantity:finalQty,updated_by:user.email,updated_at:new Date().toISOString()}).eq('id',g.item.id);
+   if(error)throw error;
+   g.item.quantity=finalQty;
+  }
+  // 反映後の確認
+  const [{data:afterPrices,error:apErr},{data:afterSales,error:asErr},{data:itemsAfter,error:iaErr},{data:allSales,error:allErr}]=await Promise.all([
+   sb.from('store_prices').select('*').eq('store_name',HT_STORE).eq('checked_at',HT_DATE),
+   sb.from('sales').select('*').eq('channel',HT_STORE).eq('sold_at',HT_DATE),
+   sb.from('items').select('quantity'),
+   sb.from('sales').select('amount,quantity,item_name,notes')
+  ]);
+  if(apErr)throw apErr;if(asErr)throw asErr;if(iaErr)throw iaErr;if(allErr)throw allErr;
+  const pMarked=(afterPrices||[]).filter(p=>/査定20261225-晴れる屋2立川#\d+/.test(String(p.source||'')));
+  const pUnitTotal=pMarked.reduce((a,p)=>a+(+p.buy_price||0),0);
+  if(pMarked.length!==HT_LIST.length||pUnitTotal!==31830)throw new Error('晴れる屋2立川査定の確認が合いません: '+pMarked.length+'件・単価合計'+yen(pUnitTotal));
+  const sMarked=(afterSales||[]).filter(x=>String(x.notes||'').includes(HT_SALE_MARKER));
+  const sTotal=sMarked.reduce((a,x)=>a+(+x.amount||0),0);
+  const sQty=sMarked.reduce((a,x)=>a+(+x.quantity||0),0);
+  if(sMarked.length!==66||sTotal!==39690||sQty!==129)throw new Error('晴れる屋2立川売却の確認が合いません: '+sMarked.length+'件・'+sQty+'点・'+yen(sTotal));
+  if(priceRows.length){
+   const {data:logs}=await sb.from('activity').select('id').eq('action','査定記録').ilike('detail','%査定20261225-晴れる屋2立川%').limit(1);
+   if(!(logs||[]).length)await sb.from('activity').insert({actor:user.email,action:'査定記録',detail:'晴れる屋2 立川店 査定66件（買取レシートの単価） [査定20261225-晴れる屋2立川]'});
+  }
+  if(saleChanged){
+   const {data:slogs}=await sb.from('activity').select('id').eq('action','売却記録').ilike('detail','%晴れる屋2立川売却20261225%').limit(1);
+   if(!(slogs||[]).length)await sb.from('activity').insert({actor:user.email,action:'売却記録',detail:'晴れる屋2 立川店 売却 129点 39,690円（2026-12-25 18:05・現金支払）'+HT_SALE_MARKER});
+  }
+  const stock=(itemsAfter||[]).reduce((a,x)=>a+(+x.quantity||0),0);
+  const saleRows=(allSales||[]).filter(x=>!isExpense(x));
+  const expRows=(allSales||[]).filter(isExpense);
+  const salesTotalAfter=saleRows.reduce((a,x)=>a+(+x.amount||0),0);
+  const expTotalAfter=expRows.reduce((a,x)=>a+expenseAmt(x),0);
+  const warnings=newItemWarnings.concat(matchWarnings,stockWarnings);
+  history.replaceState(null,'',location.pathname+location.hash);
+  await load();switchTab('sales');
+  const ep=document.getElementById('expensePanel');if(ep)ep.open=true;
+  setApplyStatus('反映完了：晴れる屋2 立川店 査定66件／売却129点・39,690円（2026-12-25 18:05・現金支払）\n売上合計 '+yen(salesTotalAfter)+'／出費合計 '+yen(expTotalAfter)+'（'+expRows.length+'件）／売上−出費 '+yen(salesTotalAfter-expTotalAfter)+'／在庫合計 '+stock.toLocaleString()+'点'+(unmatched?'\n在庫と照合できなかった査定'+unmatched+'件も店舗ページには記録済みです。':'')+(warnings.length?'\n注意：'+warnings.join('\n'):''),true);
+  return true;
+ }catch(err){
+  setApplyStatus('晴れる屋2 立川店分の反映に失敗しました。\n'+(err&&err.message?err.message:String(err))+'\n同じURLをもう一度開くと、不足分だけ再試行します。',false);
+  return false;
+ }
+}
+
 init();
 </script></body></html>
