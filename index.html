@@ -510,6 +510,7 @@ async function load(){resultCount&&(resultCount.textContent='読み込み中…'
  maybeApplyRyuseiPaoHachioji20261228();
  maybeApplyCardwingsHachioji20261228();
  maybeApplyAmenityTachikawaExpense20261228();
+ maybeApplyBatorocoTachikawa20261228();
 }
 function shopRange(it){
  const ps=storePrices.filter(p=>p.item_id===it.id&&p.buy_price!=null).map(p=>p.buy_price);
@@ -8892,6 +8893,193 @@ return true;
 setApplyStatus('アメニティードリーム立川店の購入登録に失敗しました。\n'+(err&&err.message?err.message:String(err))+'\n同じURLをもう一度開くと、不足分だけ再試行します。',false);
 return false;
 }
+}
+
+// 2026-12-28 バトロコ立川駅前：売却26点・5,500円（現金買取、17:24）の反映用URL。
+// ログイン済みで ?apply=batoroco-tachikawa-sale-20261228-v1 を開くと1回だけ実行する。
+// 1回限りフラグは localStorage の 'batoroco-tachikawa-apply-20261228' を使い、ログイン済みのときだけ判定し、成功したときにだけ立てる。
+// 店舗名は同チェーンの既存表記に合わせて「バトロコ立川」とする（レシート表記はバトロコ立川駅前）。
+// サイトに「バトロコ立川駅前」が既にあればそちらを使い、どちらも無ければ「バトロコ立川」を新規追加する。
+// 明細は2行：イツキ SR（189/173・500円×1点）と、【ポケカ】SRバンドル×25点（200円×25＝5,000円）。
+// SRバンドルは個別カードが特定できないためまとめ行で登録し、在庫差し引きはせず、査定（store_prices）にも登録しない
+// （2026-12-25 竜星のPAO立川のSRバンドルと同じ方式）。
+// 査定はイツキ SRのみレシート単価で登録する。マーカーで不足分だけ投入し二重記録しない。
+const BL_APPLY_PARAM='batoroco-tachikawa-sale-20261228-v1';
+const BL_DONE_FLAG='batoroco-tachikawa-apply-20261228';
+const BL_STORE_CANDIDATES=['バトロコ立川','バトロコ立川駅前'];
+const BL_DATE='2026-12-28';
+const BL_SALE_MARKER='[バトロコ立川売却20261228]';
+// [連番, 表示名, 照合名, 型番, 単価, 数量, 補足]
+const BL_LIST=[
+ [1,'イツキ SR','イツキ','189/173',500,1,'トレーナーズ/サポート・状態 全有。レシート表記：ｲﾂｷ(189/173 SR) 商品コード000000964405']
+];
+// [表示名, 数量, 単価]（レシート表記は【ポケカ】SRバンドル トウイツレア・ノーマル。個別カード特定不可のためまとめ行）
+const BL_BUNDLES=[
+ ['【ポケカ】SRバンドル（トウイツレアノーマル）',25,200]
+];
+let blApplyStarted=false;
+async function maybeApplyBatorocoTachikawa20261228(){
+ if(blApplyStarted)return;
+ if(new URLSearchParams(location.search).get('apply')!==BL_APPLY_PARAM)return;
+ if(!user)return;
+ if(localStorage.getItem(BL_DONE_FLAG))return;
+ blApplyStarted=true;
+ const ok=await runBatorocoTachikawa20261228();
+ if(ok)localStorage.setItem(BL_DONE_FLAG,'1');
+}
+async function runBatorocoTachikawa20261228(){
+ try{
+  setApplyStatus('バトロコ立川駅前 売却26点・5,500円を反映しています…');
+  const blDetailAmt=BL_LIST.reduce((a,x)=>a+x[4]*x[5],0);
+  const blDetailQty=BL_LIST.reduce((a,x)=>a+x[5],0);
+  const blBundleAmt=BL_BUNDLES.reduce((a,x)=>a+x[1]*x[2],0);
+  const blBundleQty=BL_BUNDLES.reduce((a,x)=>a+x[1],0);
+  if(BL_LIST.length!==1||blDetailAmt!==500||blDetailQty!==1)throw new Error('バトロコ立川の明細データが合いません: '+BL_LIST.length+'件・'+blDetailQty+'点・'+yen(blDetailAmt));
+  if(blBundleAmt!==5000||blBundleQty!==25)throw new Error('バトロコ立川のまとめ行データが合いません: '+blBundleQty+'点・'+yen(blBundleAmt));
+  if(blDetailAmt+blBundleAmt!==5500||blDetailQty+blBundleQty!==26)throw new Error('バトロコ立川の合計検算が合いません（明細500円＋バンドル5,000円＝5,500円・26点のはず）');
+  // 店舗名の解決（既存表記に合わせる。無ければ「バトロコ立川」で新規追加する）
+  const {data:storeRows,error:storeErr}=await sb.from('stores').select('name');
+  if(storeErr)throw storeErr;
+  const storeNames=new Set((storeRows||[]).map(s=>s.name));
+  const BL_STORE=BL_STORE_CANDIDATES.find(n=>storeNames.has(n))||BL_STORE_CANDIDATES[0];
+  const [{data:allItems,error:itemErr},{data:existingPrices,error:priceErr},{data:existingSales,error:saleErr},{data:allSalesBefore,error:beforeErr}]=await Promise.all([
+   sb.from('items').select('*'),
+   sb.from('store_prices').select('*').eq('store_name',BL_STORE).eq('checked_at',BL_DATE),
+   sb.from('sales').select('*').eq('channel',BL_STORE).eq('sold_at',BL_DATE),
+   sb.from('sales').select('amount,quantity,item_name,notes')
+  ]);
+  if(itemErr)throw itemErr;if(priceErr)throw priceErr;if(saleErr)throw saleErr;if(beforeErr)throw beforeErr;
+  const salesTotalBefore=(allSalesBefore||[]).filter(x=>!isExpense(x)).reduce((a,x)=>a+(+x.amount||0),0);
+  const stockBefore=(allItems||[]).reduce((a,x)=>a+(+x.quantity||0),0);
+  const numPart=c=>{const m=String(c||'').match(/(\d+)\s*\/\s*(\d+|SV-P|M-P)\s*$/);return m?(+m[1])+'/'+m[2]:'';};
+  const matchCard=(base,code)=>{
+   const all=allItems||[];
+   const np=numPart(code);
+   const nameHit=it=>{const n=String(it.name||'');return n===base||n.includes(base);};
+   const tiers=[
+    all.filter(it=>nameHit(it)&&normCardCode(it.code)===normCardCode(code)),
+    all.filter(it=>nameHit(it)&&np!==''&&numPart(it.code)===np),
+    all.filter(it=>normCardCode(it.code)===normCardCode(code)&&String(code||'')!==''),
+    all.filter(it=>nameHit(it))
+   ];
+   for(const t of tiers){if(t.length)return t[0];}
+   return null;
+  };
+  // 先に売却分の在庫アイテムを解決する（未登録なら売却点数ぶんの数量で追加し、査定の照合にも使う）
+  const matchedSales=[];const newItemWarnings=[];const matchWarnings=[];
+  for(const x of BL_LIST){
+   let item=matchCard(x[2],x[3]);
+   if(item&&numPart(item.code)!==numPart(x[3]))matchWarnings.push(x[1]+'（'+x[3]+'）：在庫の型番がレシートと番号まで一致しません（在庫:'+(item.code||'なし')+'）。名前で照合しました。');
+   if(!item){
+    const {data:ins,error:insErr}=await sb.from('items').insert({name:x[2],code:x[3]||'',quantity:x[5],category:'カード',condition:'',notes:'在庫未登録のため売却時に追加 '+BL_SALE_MARKER,updated_by:user.email}).select('*').single();
+    if(insErr)throw insErr;
+    item=ins;allItems.push(item);
+    newItemWarnings.push(x[1]+'（'+(x[3]||'型番未確認')+'）は在庫未登録だったため追加してから差し引きました。');
+   }
+   matchedSales.push({seq:x[0],item_name:x[1],code:x[3],note:x[6],unit:x[4],quantity:x[5],amount:x[4]*x[5],item});
+  }
+  const extraSales=[
+   {item_name:BL_BUNDLES[0][0],quantity:BL_BUNDLES[0][1],amount:BL_BUNDLES[0][1]*BL_BUNDLES[0][2],note:'レシート【ポケカ】SRバンドル（トウイツレア・ノーマル扱い）単価200円×25点＝5,000円。個別カードが特定できないためまとめ行で記録し、在庫差し引きはしない'}
+  ];
+  // 店舗が無ければ追加する
+  if(!storeNames.has(BL_STORE))await sb.from('stores').insert({name:BL_STORE,area:'立川',station:'立川',memo:'2026-12-28売却',updated_by:user.email});
+  // 査定（store_prices）へ不足分だけ投入（イツキ SRのみ・レシート単価。まとめ行は個別カードが特定できないため登録しない）
+  const havePrice=new Set((existingPrices||[]).map(p=>{const m=String(p.source||'').match(/査定20261228-バトロコ立川#(\d+)/);return m?+m[1]:null;}).filter(Boolean));
+  const priceRows=[];let unmatched=0;
+  for(let i=0;i<BL_LIST.length;i++){
+   const x=BL_LIST[i];
+   if(havePrice.has(x[0]))continue;
+   const it=matchedSales[i]?matchedSales[i].item:null;if(!it)unmatched++;
+   priceRows.push({item_id:it?it.id:null,store_name:BL_STORE,buy_price:x[4],checked_at:BL_DATE,
+    source:'2026-12-28店頭買取レシート：'+x[1]+'（'+x[3]+'） [査定20261228-バトロコ立川#'+x[0]+']',updated_by:user.email});
+  }
+  if(priceRows.length){
+   const {error}=await sb.from('store_prices').insert(priceRows);
+   if(error)throw error;
+  }
+  // 売却（sales）へ不足分だけ投入し、特定できた1点の在庫を差し引く
+  const key=x=>x.item_name+'|'+(+x.amount||0)+'|'+(+x.quantity||0);
+  const allPlanned=matchedSales.map(s=>({item_name:s.item_name,quantity:s.quantity,amount:s.amount})).concat(extraSales.map(s=>({item_name:s.item_name,quantity:s.quantity,amount:s.amount})));
+  const expected=new Map();allPlanned.forEach(x=>expected.set(key(x),(expected.get(key(x))||0)+1));
+  const markedSales=(existingSales||[]).filter(x=>String(x.notes||'').includes(BL_SALE_MARKER));
+  const unmarkedSame=(existingSales||[]).filter(x=>!String(x.notes||'').includes(BL_SALE_MARKER)&&expected.has(key(x)));
+  if(unmarkedSame.length)throw new Error('バトロコ立川で同じ売却らしき記録が既に'+unmarkedSame.length+'件あります。二重投入を避けるため中止しました。');
+  const haveSale=new Map();markedSales.forEach(x=>haveSale.set(key(x),(haveSale.get(key(x))||0)+1));
+  for(const [k,n] of haveSale){if(n>(expected.get(k)||0))throw new Error('反映済みの売却記録が想定より多いため中止しました: '+k);}
+  const haveCount=new Map(haveSale);
+  const takeMissing=list=>list.filter(s=>{const k=key(s);const n=haveCount.get(k)||0;if(n>0){haveCount.set(k,n-1);return false;}return true;});
+  const missingMatched=takeMissing(matchedSales);
+  const missingExtra=takeMissing(extraSales);
+  let saleChanged=false;
+  for(const s of missingMatched){
+   const {error}=await sb.from('sales').insert({
+    item_id:s.item?s.item.id:null,item_name:s.item_name,quantity:s.quantity,amount:s.amount,
+    channel:BL_STORE,sold_at:BL_DATE,receipt_url:null,
+    notes:BL_SALE_MARKER+' 明細#'+s.seq+' 型番:'+(s.code||'未確認')+(s.note?'／'+s.note:'')+'／単価 '+yen(s.unit)+'×'+s.quantity+'点＝'+yen(s.amount),updated_by:user.email
+   });
+   if(error)throw error;
+   saleChanged=true;
+  }
+  for(const s of missingExtra){
+   const {error}=await sb.from('sales').insert({
+    item_id:null,item_name:s.item_name,quantity:s.quantity,amount:s.amount,
+    channel:BL_STORE,sold_at:BL_DATE,receipt_url:null,
+    notes:BL_SALE_MARKER+' '+s.note,updated_by:user.email
+   });
+   if(error)throw error;
+   saleChanged=true;
+  }
+  const groups=new Map();
+  missingMatched.forEach(s=>{if(!s.item)return;const g=groups.get(s.item.id)||{item:s.item,sold:0};g.sold+=s.quantity;groups.set(s.item.id,g);});
+  const stockWarnings=[];
+  for(const g of groups.values()){
+   let current=+g.item.quantity||0;
+   if(current<g.sold){
+    stockWarnings.push(g.item.name+'（'+(g.item.code||'')+'）は在庫が売却数より少ない（現在'+current+'・売却'+g.sold+'）ため、差し引き後は0点になります。');
+    current=g.sold;
+   }
+   const finalQty=current-g.sold;
+   const {error}=await sb.from('items').update({quantity:finalQty,updated_by:user.email,updated_at:new Date().toISOString()}).eq('id',g.item.id);
+   if(error)throw error;
+   g.item.quantity=finalQty;
+  }
+  // 反映後の確認
+  const [{data:afterPrices,error:apErr},{data:afterSales,error:asErr},{data:itemsAfter,error:iaErr},{data:allSales,error:allErr}]=await Promise.all([
+   sb.from('store_prices').select('*').eq('store_name',BL_STORE).eq('checked_at',BL_DATE),
+   sb.from('sales').select('*').eq('channel',BL_STORE).eq('sold_at',BL_DATE),
+   sb.from('items').select('quantity'),
+   sb.from('sales').select('amount,quantity,item_name,notes')
+  ]);
+  if(apErr)throw apErr;if(asErr)throw asErr;if(iaErr)throw iaErr;if(allErr)throw allErr;
+  const pMarked=(afterPrices||[]).filter(p=>/査定20261228-バトロコ立川#\d+/.test(String(p.source||'')));
+  const pUnitTotal=pMarked.reduce((a,p)=>a+(+p.buy_price||0),0);
+  if(pMarked.length!==BL_LIST.length||pUnitTotal!==500)throw new Error('バトロコ立川査定の確認が合いません: '+pMarked.length+'件・単価合計'+yen(pUnitTotal));
+  const sMarked=(afterSales||[]).filter(x=>String(x.notes||'').includes(BL_SALE_MARKER));
+  const sTotal=sMarked.reduce((a,x)=>a+(+x.amount||0),0);
+  const sQty=sMarked.reduce((a,x)=>a+(+x.quantity||0),0);
+  if(sMarked.length!==2||sTotal!==5500||sQty!==26)throw new Error('バトロコ立川売却の確認が合いません: '+sMarked.length+'件・'+sQty+'点・'+yen(sTotal));
+  if(priceRows.length){
+   const {data:logs}=await sb.from('activity').select('id').eq('action','査定記録').ilike('detail','%査定20261228-バトロコ立川%').limit(1);
+   if(!(logs||[]).length)await sb.from('activity').insert({actor:user.email,action:'査定記録',detail:'バトロコ立川 査定1件（買取レシートの単価） [査定20261228-バトロコ立川]'});
+  }
+  if(saleChanged){
+   const {data:slogs}=await sb.from('activity').select('id').eq('action','売却記録').ilike('detail','%バトロコ立川売却20261228%').limit(1);
+   if(!(slogs||[]).length)await sb.from('activity').insert({actor:user.email,action:'売却記録',detail:'バトロコ立川駅前 売却 26点 5,500円（明細1点＋SRバンドル25点・2026-12-28 17:24・現金買取、伝票No.202612280040）'+BL_SALE_MARKER});
+  }
+  const stock=(itemsAfter||[]).reduce((a,x)=>a+(+x.quantity||0),0);
+  const saleRows=(allSales||[]).filter(x=>!isExpense(x));
+  const expRows=(allSales||[]).filter(isExpense);
+  const salesTotalAfter=saleRows.reduce((a,x)=>a+(+x.amount||0),0);
+  const expTotalAfter=expRows.reduce((a,x)=>a+expenseAmt(x),0);
+  const warnings=newItemWarnings.concat(matchWarnings,stockWarnings);
+  history.replaceState(null,'',location.pathname+location.hash);
+  await load();switchTab('sales');
+  setApplyStatus('反映完了：バトロコ立川駅前 売却26点・5,500円（明細1点＋SRバンドル25点／2026-12-28・現金買取）\n売上合計 '+yen(salesTotalBefore)+' → '+yen(salesTotalAfter)+'（'+saleRows.length+'件）／出費合計 '+yen(expTotalAfter)+'／売上−出費 '+yen(salesTotalAfter-expTotalAfter)+'／在庫合計 '+stockBefore.toLocaleString()+'点 → '+stock.toLocaleString()+'点'+(unmatched?'\n在庫と照合できなかった査定'+unmatched+'件も店舗ページには記録済みです。':'')+(warnings.length?'\n注意：'+warnings.join('\n'):''),true);
+  return true;
+ }catch(err){
+  setApplyStatus('バトロコ立川駅前分の反映に失敗しました。\n'+(err&&err.message?err.message:String(err))+'\n同じURLをもう一度開くと、不足分だけ再試行します。',false);
+  return false;
+ }
 }
 
 init();
