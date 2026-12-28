@@ -507,6 +507,7 @@ async function load(){resultCount&&(resultCount.textContent='読み込み中…'
  maybeApplyHareruya2Tachikawa20261225();
  maybeApplyMercariKoraidon20261228();
  maybeApplyFullcompHachioji20261228();
+ maybeApplyRyuseiPaoHachioji20261228();
 }
 function shopRange(it){
  const ps=storePrices.filter(p=>p.item_id===it.id&&p.buy_price!=null).map(p=>p.buy_price);
@@ -8390,6 +8391,188 @@ async function runFullcompHachioji20261228(){
   return true;
  }catch(err){
   setApplyStatus('フルコンプ八王子本店分の反映に失敗しました。\n'+(err&&err.message?err.message:String(err))+'\n同じURLをもう一度開くと、不足分だけ再試行します。',false);
+  return false;
+ }
+}
+
+// 2026-12-28 竜星のPAO八王子店：売却48点・3,210円（現金買取、14:13）の反映用URL。
+// ログイン済みで ?apply=ryusei-pao-hachioji-sale-20261228-v1 を開くと1回だけ実行する。
+// 1回限りフラグは localStorage の 'ryusei-pao-hachioji-apply-20261228' を使い、ログイン済みのときだけ判定し、成功したときにだけ立てる。
+// 店舗名は「竜星のPAO八王子店」（立川店とは別店舗。サイトに無ければ新規追加する）。
+// 型番が特定できた7点（13点・1,990円）と会員様買取りUP（150円）のみ登録する。
+// 型番なしの5行（ポケパッド通常版×16、アクロマの執念×4、カナリィ×2、タケシのスカウト×7、からておうの稽古×5＝34点・1,070円）は
+// サイトの既存データと照合しても通常版を一意に特定できず、名前だけの照合ではSR/SAR/プロモ版の在庫を誤って差し引く恐れがあるため、
+// 本人の同定ルール（推測で埋めない）に従い同定保留として登録しない。ガラポンキャンペーン（¥0）も登録しない。
+// 会員様買取りUP 150円は一律定額で明細への按分根拠がレシートに無いため、立川店（50%UPで按分確定できたためUP込み方式）とは異なり、
+// 金額の正確さを優先して調整行（在庫差し引きなし）で登録する。査定は特定できた7点をレシート単価で登録する。
+const RH_APPLY_PARAM='ryusei-pao-hachioji-sale-20261228-v1';
+const RH_DONE_FLAG='ryusei-pao-hachioji-apply-20261228';
+const RH_STORE='竜星のPAO八王子店';
+const RH_DATE='2026-12-28';
+const RH_SALE_MARKER='[竜星のPAO八王子売却20261228]';
+// [連番, 表示名, 照合名, 型番, 単価, 数量, 補足]
+const RH_LIST=[
+ [1,'メガリザードンXex RR','メガリザードンXex','M2 013/080',50,3,'状態D・中古。レシート表記：メガリザードンXex(RR)(013/080)・商品コード000240820909'],
+ [2,'メガガルーラex RR','メガガルーラex','M1S 051/063',100,1,'状態A・中古。レシート表記：メガガルーラex(RR)(051/063)・商品コード000240820727'],
+ [3,'ポケパッド PROMO','ポケパッド','052/M-P',500,1,'状態Z・中古。レシート表記：ポケパッド（プロモ）(052/M-P)・商品コード000240821445'],
+ [4,'ネオアッパーエネルギー ACE','ネオアッパーエネルギー','071/071',200,1,'状態C・中古。レシート表記：ネオアッパーエネルギー(071/071 ACE)・商品コード000240807806'],
+ [5,'シークレットボックス ACE','シークレットボックス','SV6 092/101',300,2,'状態D・中古。レシート表記：シークレットボックス(092/101 ACE)・商品コード000240808223'],
+ [6,'レガシーエネルギー ACE','レガシーエネルギー','101/101',10,4,'状態G・中古。レシート表記：レガシーエネルギー(101/101 ACE)・商品コード000240808232'],
+ [7,'アンフェアスタンプ ACE','アンフェアスタンプ','SV5a 053/066',400,1,'状態D・中古。レシート表記：アンフェアスタンプ(ACE)(053/066)・商品コード000240808078']
+];
+const RH_UP_AMOUNT=150;
+let rhApplyStarted=false;
+async function maybeApplyRyuseiPaoHachioji20261228(){
+ if(rhApplyStarted)return;
+ if(new URLSearchParams(location.search).get('apply')!==RH_APPLY_PARAM)return;
+ if(!user)return;
+ if(localStorage.getItem(RH_DONE_FLAG))return;
+ rhApplyStarted=true;
+ const ok=await runRyuseiPaoHachioji20261228();
+ if(ok)localStorage.setItem(RH_DONE_FLAG,'1');
+}
+async function runRyuseiPaoHachioji20261228(){
+ try{
+  setApplyStatus('竜星のPAO八王子店 売却（型番特定分7点＋買取りUP・2,140円）を反映しています…');
+  const rhCardTotal=RH_LIST.reduce((a,x)=>a+x[4]*x[5],0);
+  const rhCardQty=RH_LIST.reduce((a,x)=>a+x[5],0);
+  if(RH_LIST.length!==7||rhCardTotal!==1990||rhCardQty!==13||rhCardTotal+RH_UP_AMOUNT!==2140)throw new Error('竜星のPAO八王子売却データが合いません: '+RH_LIST.length+'件・'+rhCardQty+'点・'+yen(rhCardTotal)+'＋UP'+yen(RH_UP_AMOUNT));
+  const [{data:allItems,error:itemErr},{data:existingSales,error:saleErr},{data:existingPrices,error:priceErr},{data:allSalesBefore,error:beforeErr}]=await Promise.all([
+   sb.from('items').select('*'),
+   sb.from('sales').select('*').eq('channel',RH_STORE).eq('sold_at',RH_DATE),
+   sb.from('store_prices').select('*').eq('store_name',RH_STORE).eq('checked_at',RH_DATE),
+   sb.from('sales').select('amount,quantity,item_name,notes')
+  ]);
+  if(itemErr)throw itemErr;if(saleErr)throw saleErr;if(priceErr)throw priceErr;if(beforeErr)throw beforeErr;
+  const salesTotalBefore=(allSalesBefore||[]).filter(x=>!isExpense(x)).reduce((a,x)=>a+(+x.amount||0),0);
+  const stockBefore=(allItems||[]).reduce((a,x)=>a+(+x.quantity||0),0);
+  const numPart=c=>{const m=String(c||'').match(/(\d+)\s*\/\s*(\d+|SV-P)\s*$/);return m?(+m[1])+'/'+m[2]:'';};
+  const matchCard=(base,code)=>{
+   const all=allItems||[];
+   const np=numPart(code);
+   const nameHit=it=>{const n=String(it.name||'');return n===base||n.includes(base);};
+   const tiers=[
+    all.filter(it=>nameHit(it)&&normCardCode(it.code)===normCardCode(code)),
+    all.filter(it=>nameHit(it)&&np!==''&&numPart(it.code)===np),
+    all.filter(it=>nameHit(it))
+   ];
+   for(const t of tiers){if(t.length)return t[0];}
+   return null;
+  };
+  // 先に売却分の在庫アイテムを解決する（未登録なら売却点数ぶんの数量で追加する）
+  const matchedSales=[];const newItemWarnings=[];const matchWarnings=[];
+  for(const x of RH_LIST){
+   let item=matchCard(x[2],x[3]);
+   if(item&&String(x[3]||'')!==''&&normCardCode(item.code)!==normCardCode(x[3]))matchWarnings.push(x[1]+'：在庫の型番表記がレシートと異なります（在庫:'+(item.code||'なし')+'／レシート:'+x[3]+'）。名前と番号で照合しました。');
+   if(!item){
+    const {data:ins,error:insErr}=await sb.from('items').insert({name:x[2],code:x[3]||'',quantity:x[5],category:'カード',condition:'',notes:'在庫未登録のため売却時に追加 '+RH_SALE_MARKER,updated_by:user.email}).select('*').single();
+    if(insErr)throw insErr;
+    item=ins;allItems.push(item);
+    newItemWarnings.push(x[1]+'（'+(x[3]||'型番未確認')+'）は在庫未登録だったため追加してから差し引きました。');
+   }
+   matchedSales.push({item_name:x[1],code:x[3],note:x[6],unit:x[4],quantity:x[5],amount:x[4]*x[5],item});
+  }
+  const extraSales=[
+   {item_name:'会員様買取りUP',quantity:1,amount:RH_UP_AMOUNT,note:'レシート「会員様買取りUP（ゲームウリマシ）」150円×1。一律定額で明細への按分根拠がレシートに無いため、金額の正確さを優先して調整行で登録（立川店2026-12-25は50%UPで按分確定できたためUP込み方式だった）。在庫差し引きなし'}
+  ];
+  // 店舗が無ければ追加する
+  const {data:foundStore}=await sb.from('stores').select('name').eq('name',RH_STORE).limit(1);
+  if(!foundStore||!foundStore.length)await sb.from('stores').insert({name:RH_STORE,area:'八王子',station:'八王子',memo:'2026-12-28売却',updated_by:user.email});
+  // 査定（store_prices）へ不足分だけ投入（特定できた7点・レシート単価）
+  const havePrice=new Set((existingPrices||[]).map(p=>{const m=String(p.source||'').match(/査定20261228-竜星のPAO八王子#(\d+)/);return m?+m[1]:null;}).filter(Boolean));
+  const priceRows=[];
+  for(const x of RH_LIST){
+   if(havePrice.has(x[0]))continue;
+   const ms=matchedSales.find(s=>s.item_name===x[1]);
+   const it=ms?ms.item:null;
+   priceRows.push({item_id:it?it.id:null,store_name:RH_STORE,buy_price:x[4],checked_at:RH_DATE,
+    source:'2026-12-28店頭買取レシート：'+x[1]+'（'+x[3]+'） [査定20261228-竜星のPAO八王子#'+x[0]+']',updated_by:user.email});
+  }
+  if(priceRows.length){
+   const {error}=await sb.from('store_prices').insert(priceRows);
+   if(error)throw error;
+  }
+  // 売却（sales）へ不足分だけ投入し、在庫を差し引く
+  const key=x=>x.item_name+'|'+(+x.amount||0)+'|'+(+x.quantity||0);
+  const allPlanned=matchedSales.map(s=>({item_name:s.item_name,quantity:s.quantity,amount:s.amount})).concat(extraSales.map(s=>({item_name:s.item_name,quantity:s.quantity,amount:s.amount})));
+  const expected=new Map();allPlanned.forEach(x=>expected.set(key(x),(expected.get(key(x))||0)+1));
+  const markedSales=(existingSales||[]).filter(x=>String(x.notes||'').includes(RH_SALE_MARKER));
+  const unmarkedSame=(existingSales||[]).filter(x=>!String(x.notes||'').includes(RH_SALE_MARKER)&&expected.has(key(x)));
+  if(unmarkedSame.length)throw new Error('竜星のPAO八王子店で同じ売却らしき記録が既に'+unmarkedSame.length+'件あります。二重投入を避けるため中止しました。');
+  const haveSale=new Map();markedSales.forEach(x=>haveSale.set(key(x),(haveSale.get(key(x))||0)+1));
+  for(const [k,n] of haveSale){if(n>(expected.get(k)||0))throw new Error('反映済みの売却記録が想定より多いため中止しました: '+k);}
+  const haveCount=new Map(haveSale);
+  const takeMissing=list=>list.filter(s=>{const k=key(s);const n=haveCount.get(k)||0;if(n>0){haveCount.set(k,n-1);return false;}return true;});
+  const missingMatched=takeMissing(matchedSales);
+  const missingExtra=takeMissing(extraSales);
+  let saleChanged=false;
+  for(const s of missingMatched){
+   const {error}=await sb.from('sales').insert({
+    item_id:s.item?s.item.id:null,item_name:s.item_name,quantity:s.quantity,amount:s.amount,
+    channel:RH_STORE,sold_at:RH_DATE,receipt_url:null,
+    notes:RH_SALE_MARKER+' 型番:'+(s.code||'未確認')+(s.note?'／'+s.note:'')+'／単価 '+yen(s.unit)+'×'+s.quantity+'点＝'+yen(s.amount),updated_by:user.email
+   });
+   if(error)throw error;
+   saleChanged=true;
+  }
+  for(const s of missingExtra){
+   const {error}=await sb.from('sales').insert({
+    item_id:null,item_name:s.item_name,quantity:s.quantity,amount:s.amount,
+    channel:RH_STORE,sold_at:RH_DATE,receipt_url:null,
+    notes:RH_SALE_MARKER+' '+s.note,updated_by:user.email
+   });
+   if(error)throw error;
+   saleChanged=true;
+  }
+  const groups=new Map();
+  missingMatched.forEach(s=>{if(!s.item)return;const g=groups.get(s.item.id)||{item:s.item,sold:0};g.sold+=s.quantity;groups.set(s.item.id,g);});
+  const stockWarnings=[];
+  for(const g of groups.values()){
+   let current=+g.item.quantity||0;
+   if(current<g.sold){
+    stockWarnings.push(g.item.name+'（'+(g.item.code||'')+'）は在庫が売却数より少ない（現在'+current+'・売却'+g.sold+'）ため、差し引き後は0点になります。');
+    current=g.sold;
+   }
+   const finalQty=current-g.sold;
+   const {error}=await sb.from('items').update({quantity:finalQty,updated_by:user.email,updated_at:new Date().toISOString()}).eq('id',g.item.id);
+   if(error)throw error;
+   g.item.quantity=finalQty;
+  }
+  // 反映後の確認
+  const [{data:afterPrices,error:apErr},{data:afterSales,error:asErr},{data:itemsAfter,error:iaErr},{data:allSales,error:allErr}]=await Promise.all([
+   sb.from('store_prices').select('*').eq('store_name',RH_STORE).eq('checked_at',RH_DATE),
+   sb.from('sales').select('*').eq('channel',RH_STORE).eq('sold_at',RH_DATE),
+   sb.from('items').select('quantity'),
+   sb.from('sales').select('amount,quantity,item_name,notes')
+  ]);
+  if(apErr)throw apErr;if(asErr)throw asErr;if(iaErr)throw iaErr;if(allErr)throw allErr;
+  const pMarked=(afterPrices||[]).filter(p=>/査定20261228-竜星のPAO八王子#\d+/.test(String(p.source||'')));
+  const pUnitTotal=pMarked.reduce((a,p)=>a+(+p.buy_price||0),0);
+  if(pMarked.length!==7||pUnitTotal!==1560)throw new Error('竜星のPAO八王子査定の確認が合いません: '+pMarked.length+'件・単価合計'+yen(pUnitTotal));
+  const sMarked=(afterSales||[]).filter(x=>String(x.notes||'').includes(RH_SALE_MARKER));
+  const sTotal=sMarked.reduce((a,x)=>a+(+x.amount||0),0);
+  const sQty=sMarked.reduce((a,x)=>a+(+x.quantity||0),0);
+  if(sMarked.length!==8||sTotal!==2140||sQty!==14)throw new Error('竜星のPAO八王子売却の確認が合いません: '+sMarked.length+'件・'+sQty+'点・'+yen(sTotal));
+  if(priceRows.length){
+   const {data:logs}=await sb.from('activity').select('id').eq('action','査定記録').ilike('detail','%査定20261228-竜星のPAO八王子%').limit(1);
+   if(!(logs||[]).length)await sb.from('activity').insert({actor:user.email,action:'査定記録',detail:'竜星のPAO八王子店 査定7件（買取レシートの単価） [査定20261228-竜星のPAO八王子]'});
+  }
+  if(saleChanged){
+   const {data:slogs}=await sb.from('activity').select('id').eq('action','売却記録').ilike('detail','%竜星のPAO八王子売却20261228%').limit(1);
+   if(!(slogs||[]).length)await sb.from('activity').insert({actor:user.email,action:'売却記録',detail:'竜星のPAO八王子店 売却 14点 2,140円（型番特定7点1,990円＋会員買取りUP150円・2026-12-28 14:13・現金買取。型番なし5行34点・1,070円は同定保留で未登録）'+RH_SALE_MARKER});
+  }
+  const stock=(itemsAfter||[]).reduce((a,x)=>a+(+x.quantity||0),0);
+  const saleRows=(allSales||[]).filter(x=>!isExpense(x));
+  const expRows=(allSales||[]).filter(isExpense);
+  const salesTotalAfter=saleRows.reduce((a,x)=>a+(+x.amount||0),0);
+  const expTotalAfter=expRows.reduce((a,x)=>a+expenseAmt(x),0);
+  const warnings=newItemWarnings.concat(matchWarnings,stockWarnings);
+  history.replaceState(null,'',location.pathname+location.hash);
+  await load();switchTab('sales');
+  setApplyStatus('反映完了：竜星のPAO八王子店 売却14点・2,140円（型番特定7点1,990円＋会員買取りUP150円／2026-12-28・現金）\n売上合計 '+yen(salesTotalBefore)+' → '+yen(salesTotalAfter)+'（'+saleRows.length+'件）／出費合計 '+yen(expTotalAfter)+'／売上−出費 '+yen(salesTotalAfter-expTotalAfter)+'／在庫合計 '+stockBefore.toLocaleString()+'点 → '+stock.toLocaleString()+'点\n同定保留（未登録）：型番なし5行・34点・1,070円（ポケパッド通常版×16、アクロマの執念×4、カナリィ×2、タケシのスカウト×7、からておうの稽古×5）'+(warnings.length?'\n注意：'+warnings.join('\n'):''),true);
+  return true;
+ }catch(err){
+  setApplyStatus('竜星のPAO八王子店分の反映に失敗しました。\n'+(err&&err.message?err.message:String(err))+'\n同じURLをもう一度開くと、不足分だけ再試行します。',false);
   return false;
  }
 }
