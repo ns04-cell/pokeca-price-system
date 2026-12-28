@@ -512,6 +512,7 @@ async function load(){resultCount&&(resultCount.textContent='読み込み中…'
  maybeApplyAmenityTachikawaExpense20261228();
  maybeApplyBatorocoTachikawa20261228();
  maybeApplyHareruya2Tachikawa20261228();
+ maybeApplyCardwingsHachiojiSale2_20261228();
 }
 function shopRange(it){
  const ps=storePrices.filter(p=>p.item_id===it.id&&p.buy_price!=null).map(p=>p.buy_price);
@@ -9263,6 +9264,245 @@ async function runHareruya2Tachikawa20261228(){
   return false;
  }
 }
+
+
+// 2026-12-28 カードウイングス八王子駅前店（2回目）：売却237点・23,320円（買取明細書 18:46:35・伝票No.20261228-0007）の反映用URL。
+// ログイン済みで ?apply=cardwings-hachioji-sale2-20261228-v1 を開くと1回だけ実行する。
+// 1回限りフラグは localStorage の 'cardwings-hachioji-apply2-20261228' を使い、ログイン済みのときだけ判定し、成功したときにだけ立てる。
+// 同日の1回目（14:37・伝票No.20261228-0004・148点・8,230円）とは別バッチ。店舗名は1回目と同じ「カードウイングス八王子駅前店」。
+// 明細50行はバッチごとに別行で登録する（同カード・同額・同数の別バッチはキーの出現回数を数える方式で区別し、各行メモに明細番号を残す）。
+// まとめ行3件（明細#51〜53）は個別カードが特定できないため、バトロコのSRバンドルと同じまとめ行方式（在庫差し引きなし・査定登録なし）。
+// 4番 (080/081) はレシートの名前読み取りが不確かだったため、カードDBで「ボルト雷エネルギー（M5 アビスアイ 080/081）」と同定して登録する。
+// 査定（store_prices）は明細50行をレシート単価で登録する。型番はレシート表記どおりで、照合は名前＋番号部分で行う。
+const CW2_APPLY_PARAM='cardwings-hachioji-sale2-20261228-v1';
+const CW2_DONE_FLAG='cardwings-hachioji-apply2-20261228';
+const CW2_STORE='カードウイングス八王子駅前店';
+const CW2_DATE='2026-12-28';
+const CW2_SALE_MARKER='[カードウイングス八王子売却2回目20261228]';
+const CW2_PREV_MARKER='[カードウイングス八王子売却20261228]';
+// [連番, 表示名, 照合名, 型番, 単価, 数量, 補足]
+const CW2_LIST=[
+ [1,'オーダイル','オーダイル','241/SV-P',50,1,''],
+ [2,'フワンテ','フワンテ','234/SV-P',80,1,''],
+ [3,'フワライド','フワライド','235/SV-P',100,1,''],
+ [4,'ボルト雷エネルギー','ボルト雷エネルギー','080/081',80,1,'レシートの名前読み取りが不確かだったためカードDBで同定（M5 アビスアイ 080/081・特殊エネルギー R）'],
+ [5,'ヒスイドレディアVSTAR','ヒスイドレディアVSTAR','080/067',400,1,''],
+ [6,'ギーリー','ギーリー','111/076',350,1,''],
+ [7,'なかよしポフィン','なかよしポフィン','237/SV-P',50,1,''],
+ [8,'ストリンダーex','ストリンダーex','243/SV-P',10,1,''],
+ [9,'ハイパーボール','ハイパーボール','275/SV-P',150,1,''],
+ [10,'ロケット団のレシーバー','ロケット団のレシーバー','160/193',10,6,''],
+ [11,'ロケット団のレシーバー','ロケット団のレシーバー','090/098',10,11,''],
+ [12,'スペシャルレッドカード','スペシャルレッドカード','072/083',30,4,''],
+ [13,'ダークベル','ダークベル','070/081',20,1,''],
+ [14,'ふしぎなアメ','ふしぎなアメ','021/044',10,2,''],
+ [15,'アクロマの執念','アクロマの執念','164/187',10,13,''],
+ [16,'アクロマの執念','アクロマの執念','059/064',10,6,''],
+ [17,'ヒビキのホウオウex','ヒビキのホウオウex','020/063',50,2,''],
+ [18,'ニンフィアex','ニンフィアex','005/022',150,1,''],
+ [19,'ニンフィアex','ニンフィアex','069/187',80,2,''],
+ [20,'サンダースex','サンダースex','052/187',80,3,''],
+ [21,'グレイシアex','グレイシアex','041/187',80,7,''],
+ [22,'エーフィex','エーフィex','063/187',150,6,''],
+ [23,'ブースターex','ブースターex','022/187',50,2,''],
+ [24,'リーフィアex','リーフィアex','003/187',100,5,''],
+ [25,'ブラッキーex','ブラッキーex','093/187',100,3,''],
+ [26,'イーブイex','イーブイex','126/187',80,3,''],
+ [27,'トウコ','トウコ','085/086',100,2,''],
+ [28,'トウコ','トウコ','172/193',100,3,''],
+ [29,'Nのゾロアークex','Nのゾロアークex','131/100',1400,1,''],
+ [30,'テレパス超エネルギー','テレパス超エネルギー','079/080',450,1,''],
+ [31,'ロック闘エネルギー','ロック闘エネルギー','080/080',100,1,''],
+ [32,'博士の研究（フトゥー博士）','博士の研究','098/078',200,1,''],
+ [33,'シークレットボックス','シークレットボックス','092/101',150,1,''],
+ [34,'ワンダーパッチ','ワンダーパッチ','015/021',200,1,''],
+ [35,'エネルギーつけかえ ミラー','エネルギーつけかえ','059/068',100,1,'レシート表記：【ミラー】エネルギーつけかえ(059/068)'],
+ [36,'イグニッションエネルギー ミラー','イグニッションエネルギー','086/086',30,1,'レシート表記：【ミラー】イグニッションエネルギー(086/086)'],
+ [37,'ニンフィアex','ニンフィアex','005/022',100,1,'明細#18と別バッチ・別単価'],
+ [38,'ブラッキーex','ブラッキーex','093/187',80,1,'明細#25と別バッチ・別単価'],
+ [39,'トウコ','トウコ','085/086',80,2,'明細#27と別バッチ・別単価'],
+ [40,'ジュペッタGX','ジュペッタGX','221/150',1400,1,''],
+ [41,'カイリキーVMAX','カイリキーVMAX','081/067',100,1,''],
+ [42,'カリンの信念','カリンの信念','089/070',300,1,''],
+ [43,'ジラーチV','ジラーチV','071/067',650,1,''],
+ [44,'アカマツ','アカマツ','123/102',300,1,''],
+ [45,'タケシのスカウト','タケシのスカウト','096/100',80,2,''],
+ [46,'トウコ','トウコ','172/193',10,1,'明細#28と別バッチ・別単価'],
+ [47,'フウロ','フウロ','195/190',700,1,''],
+ [48,'グリーンの戦略','グリーンの戦略','106/094',700,1,''],
+ [49,'アーゴヨンGX','アーゴヨンGX','223/150',500,1,''],
+ [50,'ニンフィアVMAX','ニンフィアVMAX','232/184',2600,1,''],
+];
+// [表示名, 数量, 単価, 補足]（まとめ買取行。個別カード特定不可のためまとめ行で登録し、在庫差し引き・査定登録はしない）
+const CW2_BUNDLES=[
+ ['レギュレーションH以降 RR・ACE買取',39,10,'レシートまとめ買取行（明細#51）。個別カードが特定できないためまとめ行で記録し、在庫差し引きはしない'],
+ ['レギュレーションH以降 SR・HR・UR・SA買取',19,200,'レシートまとめ買取行（明細#52）。個別カードが特定できないためまとめ行で記録し、在庫差し引きはしない'],
+ ['【八王子】SR2グッズ・ポケモンのどうぐ買取',64,50,'レシートまとめ買取行（明細#53）。個別カードが特定できないためまとめ行で記録し、在庫差し引きはしない'],
+];
+
+let cw2ApplyStarted=false;
+async function maybeApplyCardwingsHachiojiSale2_20261228(){
+ if(cw2ApplyStarted)return;
+ if(new URLSearchParams(location.search).get('apply')!==CW2_APPLY_PARAM)return;
+ if(!user)return;
+ if(localStorage.getItem(CW2_DONE_FLAG))return;
+ cw2ApplyStarted=true;
+ const ok=await runCardwingsHachiojiSale2_20261228();
+ if(ok)localStorage.setItem(CW2_DONE_FLAG,'1');
+}
+async function runCardwingsHachiojiSale2_20261228(){
+ try{
+  setApplyStatus('カードウイングス八王子駅前店（2回目） 売却237点・23,320円（明細50行＋まとめ行3件）を反映しています…');
+  const cw2DetailAmt=CW2_LIST.reduce((a,x)=>a+x[4]*x[5],0);
+  const cw2DetailQty=CW2_LIST.reduce((a,x)=>a+x[5],0);
+  const cw2UnitSum=CW2_LIST.reduce((a,x)=>a+x[4],0);
+  const cw2BundleAmt=CW2_BUNDLES.reduce((a,x)=>a+x[1]*x[2],0);
+  const cw2BundleQty=CW2_BUNDLES.reduce((a,x)=>a+x[1],0);
+  if(CW2_LIST.length!==50||cw2DetailAmt!==15930||cw2DetailQty!==115||cw2UnitSum!==12720)throw new Error('カードウイングス八王子2回目の明細データが合いません: '+CW2_LIST.length+'件・'+cw2DetailQty+'点・'+yen(cw2DetailAmt)+'・単価合計'+yen(cw2UnitSum));
+  if(CW2_BUNDLES.length!==3||cw2BundleAmt!==7390||cw2BundleQty!==122)throw new Error('カードウイングス八王子2回目のまとめ行データが合いません: '+CW2_BUNDLES.length+'件・'+cw2BundleQty+'点・'+yen(cw2BundleAmt));
+  if(cw2DetailAmt+cw2BundleAmt!==23320||cw2DetailQty+cw2BundleQty!==237)throw new Error('カードウイングス八王子2回目の合計検算が合いません（明細15,930円＋まとめ行7,390円＝23,320円・237点のはず）');
+  const [{data:allItems,error:itemErr},{data:existingSales,error:saleErr},{data:existingPrices,error:priceErr},{data:allSalesBefore,error:beforeErr}]=await Promise.all([
+   sb.from('items').select('*'),
+   sb.from('sales').select('*').eq('channel',CW2_STORE).eq('sold_at',CW2_DATE),
+   sb.from('store_prices').select('*').eq('store_name',CW2_STORE).eq('checked_at',CW2_DATE),
+   sb.from('sales').select('amount,quantity,item_name,notes')
+  ]);
+  if(itemErr)throw itemErr;if(saleErr)throw saleErr;if(priceErr)throw priceErr;if(beforeErr)throw beforeErr;
+  const salesTotalBefore=(allSalesBefore||[]).filter(x=>!isExpense(x)).reduce((a,x)=>a+(+x.amount||0),0);
+  const stockBefore=(allItems||[]).reduce((a,x)=>a+(+x.quantity||0),0);
+  const numPart=c=>{const m=String(c||'').match(/(\d+)\s*\/\s*(\d+|SV-P|M-P)\s*$/);return m?(+m[1])+'/'+m[2]:'';};
+  const matchCard=(base,code)=>{
+   const all=allItems||[];
+   const np=numPart(code);
+   const nameHit=it=>{const n=String(it.name||'');return n===base||n.includes(base);};
+   const tiers=[
+    all.filter(it=>nameHit(it)&&normCardCode(it.code)===normCardCode(code)),
+    all.filter(it=>nameHit(it)&&np!==''&&numPart(it.code)===np),
+    all.filter(it=>normCardCode(it.code)===normCardCode(code)&&String(code||'')!==''),
+    all.filter(it=>nameHit(it))
+   ];
+   for(const t of tiers){if(t.length)return t[0];}
+   return null;
+  };
+  // 先に売却分の在庫アイテムを解決する（未登録なら同カードの売却総数ぶんの数量で追加する）
+  const saleCountByKey=new Map();
+  CW2_LIST.forEach(x=>{const k=x[2]+'|'+x[3];saleCountByKey.set(k,(saleCountByKey.get(k)||0)+x[5]);});
+  const matchedSales=[];const newItemWarnings=[];const matchWarnings=[];
+  for(const x of CW2_LIST){
+   let item=matchCard(x[2],x[3]);
+   if(item&&numPart(item.code)!==numPart(x[3]))matchWarnings.push(x[1]+'（'+x[3]+'）：在庫の型番がレシートと番号まで一致しません（在庫:'+(item.code||'なし')+'）。名前で照合しました。');
+   if(!item){
+    const {data:ins,error:insErr}=await sb.from('items').insert({name:x[2],code:x[3]||'',quantity:saleCountByKey.get(x[2]+'|'+x[3])||x[5],category:'カード',condition:'',notes:'在庫未登録のため売却時に追加 '+CW2_SALE_MARKER,updated_by:user.email}).select('*').single();
+    if(insErr)throw insErr;
+    item=ins;allItems.push(item);
+    newItemWarnings.push(x[1]+'（'+(x[3]||'型番未確認')+'）は在庫未登録だったため追加してから差し引きました。');
+   }
+   matchedSales.push({seq:x[0],item_name:x[1],code:x[3],note:x[6],unit:x[4],quantity:x[5],amount:x[4]*x[5],item});
+  }
+  const extraSales=CW2_BUNDLES.map(b=>({item_name:b[0],quantity:b[1],amount:b[1]*b[2],note:b[3]+'／単価 '+yen(b[2])+'×'+b[1]+'点＝'+yen(b[1]*b[2])}));
+  // 店舗が無ければ追加する
+  const {data:foundStore}=await sb.from('stores').select('name').eq('name',CW2_STORE).limit(1);
+  if(!foundStore||!foundStore.length)await sb.from('stores').insert({name:CW2_STORE,area:'八王子',station:'八王子',memo:'2026-12-28売却',updated_by:user.email});
+  // 査定（store_prices）へ不足分だけ投入（明細50行・レシート単価。まとめ行は個別カードが特定できないため登録しない）
+  const havePrice=new Set((existingPrices||[]).map(p=>{const m=String(p.source||'').match(/査定20261228-カードウイングス八王子2#(\d+)/);return m?+m[1]:null;}).filter(Boolean));
+  const priceRows=[];
+  for(let i=0;i<CW2_LIST.length;i++){
+   const x=CW2_LIST[i];
+   if(havePrice.has(x[0]))continue;
+   const it=matchedSales[i]?matchedSales[i].item:null;
+   priceRows.push({item_id:it?it.id:null,store_name:CW2_STORE,buy_price:x[4],checked_at:CW2_DATE,
+    source:'2026-12-28店頭買取明細書（2回目）：'+x[1]+'（'+x[3]+'） [査定20261228-カードウイングス八王子2#'+x[0]+']',updated_by:user.email});
+  }
+  if(priceRows.length){
+   const {error}=await sb.from('store_prices').insert(priceRows);
+   if(error)throw error;
+  }
+  // 売却（sales）へ不足分だけ投入し、在庫を差し引く（キーが衝突する別バッチは出現回数で数える）
+  const key=x=>x.item_name+'|'+(+x.amount||0)+'|'+(+x.quantity||0);
+  const allPlanned=matchedSales.map(s=>({item_name:s.item_name,quantity:s.quantity,amount:s.amount})).concat(extraSales.map(s=>({item_name:s.item_name,quantity:s.quantity,amount:s.amount})));
+  const expected=new Map();allPlanned.forEach(x=>expected.set(key(x),(expected.get(key(x))||0)+1));
+  const isKnownMarked=x=>{const n=String(x.notes||'');return n.includes(CW2_SALE_MARKER)||n.includes(CW2_PREV_MARKER);};
+  const markedSales=(existingSales||[]).filter(x=>String(x.notes||'').includes(CW2_SALE_MARKER));
+  const unmarkedSame=(existingSales||[]).filter(x=>!isKnownMarked(x)&&expected.has(key(x)));
+  if(unmarkedSame.length)throw new Error('カードウイングス八王子駅前店で同じ売却らしき記録が既に'+unmarkedSame.length+'件あります。二重投入を避けるため中止しました。');
+  const haveSale=new Map();markedSales.forEach(x=>haveSale.set(key(x),(haveSale.get(key(x))||0)+1));
+  for(const [k,n] of haveSale){if(n>(expected.get(k)||0))throw new Error('反映済みの売却記録が想定より多いため中止しました: '+k);}
+  const haveCount=new Map(haveSale);
+  const takeMissing=list=>list.filter(s=>{const k=key(s);const n=haveCount.get(k)||0;if(n>0){haveCount.set(k,n-1);return false;}return true;});
+  const missingMatched=takeMissing(matchedSales);
+  const missingExtra=takeMissing(extraSales);
+  let saleChanged=false;
+  for(const s of missingMatched){
+   const {error}=await sb.from('sales').insert({
+    item_id:s.item?s.item.id:null,item_name:s.item_name,quantity:s.quantity,amount:s.amount,
+    channel:CW2_STORE,sold_at:CW2_DATE,receipt_url:null,
+    notes:CW2_SALE_MARKER+' 明細#'+s.seq+' 型番:'+(s.code||'未確認')+(s.note?'／'+s.note:'')+'／単価 '+yen(s.unit)+'×'+s.quantity+'点＝'+yen(s.amount),updated_by:user.email
+   });
+   if(error)throw error;
+   saleChanged=true;
+  }
+  for(const s of missingExtra){
+   const {error}=await sb.from('sales').insert({
+    item_id:null,item_name:s.item_name,quantity:s.quantity,amount:s.amount,
+    channel:CW2_STORE,sold_at:CW2_DATE,receipt_url:null,
+    notes:CW2_SALE_MARKER+' '+s.note,updated_by:user.email
+   });
+   if(error)throw error;
+   saleChanged=true;
+  }
+  const groups=new Map();
+  missingMatched.forEach(s=>{if(!s.item)return;const g=groups.get(s.item.id)||{item:s.item,sold:0};g.sold+=s.quantity;groups.set(s.item.id,g);});
+  const stockWarnings=[];
+  for(const g of groups.values()){
+   let current=+g.item.quantity||0;
+   if(current<g.sold){
+    stockWarnings.push(g.item.name+'（'+(g.item.code||'')+'）は在庫が売却数より少ない（現在'+current+'・売却'+g.sold+'）ため、差し引き後は0点になります。');
+    current=g.sold;
+   }
+   const finalQty=current-g.sold;
+   const {error}=await sb.from('items').update({quantity:finalQty,updated_by:user.email,updated_at:new Date().toISOString()}).eq('id',g.item.id);
+   if(error)throw error;
+   g.item.quantity=finalQty;
+  }
+  // 反映後の確認
+  const [{data:afterPrices,error:apErr},{data:afterSales,error:asErr},{data:itemsAfter,error:iaErr},{data:allSales,error:allErr}]=await Promise.all([
+   sb.from('store_prices').select('*').eq('store_name',CW2_STORE).eq('checked_at',CW2_DATE),
+   sb.from('sales').select('*').eq('channel',CW2_STORE).eq('sold_at',CW2_DATE),
+   sb.from('items').select('quantity'),
+   sb.from('sales').select('amount,quantity,item_name,notes')
+  ]);
+  if(apErr)throw apErr;if(asErr)throw asErr;if(iaErr)throw iaErr;if(allErr)throw allErr;
+  const pMarked=(afterPrices||[]).filter(p=>/査定20261228-カードウイングス八王子2#\d+/.test(String(p.source||'')));
+  const pUnitTotal=pMarked.reduce((a,p)=>a+(+p.buy_price||0),0);
+  if(pMarked.length!==50||pUnitTotal!==12720)throw new Error('カードウイングス八王子2回目査定の確認が合いません: '+pMarked.length+'件・単価合計'+yen(pUnitTotal));
+  const sMarked=(afterSales||[]).filter(x=>String(x.notes||'').includes(CW2_SALE_MARKER));
+  const sTotal=sMarked.reduce((a,x)=>a+(+x.amount||0),0);
+  const sQty=sMarked.reduce((a,x)=>a+(+x.quantity||0),0);
+  if(sMarked.length!==53||sTotal!==23320||sQty!==237)throw new Error('カードウイングス八王子2回目売却の確認が合いません: '+sMarked.length+'件・'+sQty+'点・'+yen(sTotal));
+  if(priceRows.length){
+   const {data:logs}=await sb.from('activity').select('id').eq('action','査定記録').ilike('detail','%査定20261228-カードウイングス八王子2%').limit(1);
+   if(!(logs||[]).length)await sb.from('activity').insert({actor:user.email,action:'査定記録',detail:'カードウイングス八王子駅前店（2回目） 査定50件（買取明細書の単価） [査定20261228-カードウイングス八王子2]'});
+  }
+  if(saleChanged){
+   const {data:slogs}=await sb.from('activity').select('id').eq('action','売却記録').ilike('detail','%カードウイングス八王子売却2回目20261228%').limit(1);
+   if(!(slogs||[]).length)await sb.from('activity').insert({actor:user.email,action:'売却記録',detail:'カードウイングス八王子駅前店 売却 237点 23,320円（明細50行＋まとめ行3件・2026-12-28 18:46・買取明細書・伝票No.20261228-0007）'+CW2_SALE_MARKER});
+  }
+  const stock=(itemsAfter||[]).reduce((a,x)=>a+(+x.quantity||0),0);
+  const saleRows=(allSales||[]).filter(x=>!isExpense(x));
+  const expRows=(allSales||[]).filter(isExpense);
+  const salesTotalAfter=saleRows.reduce((a,x)=>a+(+x.amount||0),0);
+  const expTotalAfter=expRows.reduce((a,x)=>a+expenseAmt(x),0);
+  const warnings=newItemWarnings.concat(matchWarnings,stockWarnings);
+  history.replaceState(null,'',location.pathname+location.hash);
+  await load();switchTab('sales');
+  setApplyStatus('反映完了：カードウイングス八王子駅前店（2回目） 売却237点・23,320円（明細50行＋まとめ行3件／2026-12-28・買取明細書）\n売上合計 '+yen(salesTotalBefore)+' → '+yen(salesTotalAfter)+'（'+saleRows.length+'件）／出費合計 '+yen(expTotalAfter)+'／売上−出費 '+yen(salesTotalAfter-expTotalAfter)+'／在庫合計 '+stockBefore.toLocaleString()+'点 → '+stock.toLocaleString()+'点'+(warnings.length?'\n注意：'+warnings.join('\n'):''),true);
+  return true;
+ }catch(err){
+  setApplyStatus('カードウイングス八王子駅前店（2回目）分の反映に失敗しました。\n'+(err&&err.message?err.message:String(err))+'\n同じURLをもう一度開くと、不足分だけ再試行します。',false);
+  return false;
+ }
+}
+
 
 init();
 </script></body></html>
