@@ -505,6 +505,7 @@ async function load(){resultCount&&(resultCount.textContent='読み込み中…'
  maybeApplyMagiTachikawa20261225();
  maybeApplyRyuseiPaoTachikawa20261225();
  maybeApplyHareruya2Tachikawa20261225();
+ maybeApplyMercariKoraidon20261228();
 }
 function shopRange(it){
  const ps=storePrices.filter(p=>p.item_id===it.id&&p.buy_price!=null).map(p=>p.buy_price);
@@ -8073,6 +8074,140 @@ async function runHareruya2Tachikawa20261225(){
   return true;
  }catch(err){
   setApplyStatus('晴れる屋2 立川店分の反映に失敗しました。\n'+(err&&err.message?err.message:String(err))+'\n同じURLをもう一度開くと、不足分だけ再試行します。',false);
+  return false;
+ }
+}
+
+// ===== メルカリ売却 2026-12-28（コライドンex SAR×2・販売利益のみ登録） =====
+// ログイン済みで ?apply=mercari-koraidon-sale-20261228-v1 を開くと1回だけ実行する。
+// 1回限りフラグは localStorage の 'mercari-koraidon-apply-20261228' を使い、ログイン済みのときだけ判定し、成功したときにだけ立てる。
+// 本人指示：メルカリ分は手数料・送料を差し引いた販売利益の合計4,322円だけを売上として登録する（経費の内訳は登録しない）。
+// 査定（store_prices）には登録しない（メルカリの手取りを店頭買取価格として扱わないため）。
+const MK_APPLY_PARAM='mercari-koraidon-sale-20261228-v1';
+const MK_DONE_FLAG='mercari-koraidon-apply-20261228';
+const MK_STORE='メルカリ';
+const MK_DATE='2026-12-28';
+const MK_SALE_MARKER='[メルカリ売却20261228]';
+// [連番, 表示名, 照合名, 型番, 販売利益（1件分）, 数量, 補足]
+const MK_LIST=[
+ [1,'コライドンex SAR','コライドンex','SV1S 103/078',2161,1,'メルカリ出品1（出品価格4,980円・状態A）。手数料・送料差引後の販売利益のみを売上登録'],
+ [2,'コライドンex SAR','コライドンex','SV1S 103/078',2161,1,'メルカリ出品2（出品価格4,980円・状態A）。手数料・送料差引後の販売利益のみを売上登録']
+];
+let mkApplyStarted=false;
+async function maybeApplyMercariKoraidon20261228(){
+ if(mkApplyStarted)return;
+ if(new URLSearchParams(location.search).get('apply')!==MK_APPLY_PARAM)return;
+ if(!user)return;
+ if(localStorage.getItem(MK_DONE_FLAG))return;
+ mkApplyStarted=true;
+ const ok=await runMercariKoraidon20261228();
+ if(ok)localStorage.setItem(MK_DONE_FLAG,'1');
+}
+async function runMercariKoraidon20261228(){
+ try{
+  setApplyStatus('メルカリ売却（コライドンex SAR×2・販売利益4,322円）を反映しています…');
+  const mkTotalAmt=MK_LIST.reduce((a,x)=>a+x[4]*x[5],0);
+  const mkTotalQty=MK_LIST.reduce((a,x)=>a+x[5],0);
+  if(MK_LIST.length!==2||mkTotalAmt!==4322||mkTotalQty!==2)throw new Error('メルカリ売却データが合いません: '+MK_LIST.length+'件・'+mkTotalQty+'点・'+yen(mkTotalAmt));
+  const [{data:allItems,error:itemErr},{data:existingSales,error:saleErr},{data:allSalesBefore,error:beforeErr}]=await Promise.all([
+   sb.from('items').select('*'),
+   sb.from('sales').select('*').eq('channel',MK_STORE).eq('sold_at',MK_DATE),
+   sb.from('sales').select('amount,quantity,item_name,notes')
+  ]);
+  if(itemErr)throw itemErr;if(saleErr)throw saleErr;if(beforeErr)throw beforeErr;
+  const salesTotalBefore=(allSalesBefore||[]).filter(x=>!isExpense(x)).reduce((a,x)=>a+(+x.amount||0),0);
+  const stockBefore=(allItems||[]).reduce((a,x)=>a+(+x.quantity||0),0);
+  const numPart=c=>{const m=String(c||'').match(/(\d+)\s*\/\s*(\d+|SV-P)\s*$/);return m?(+m[1])+'/'+m[2]:'';};
+  const matchCard=(base,code)=>{
+   const all=allItems||[];
+   const np=numPart(code);
+   const nameHit=it=>{const n=String(it.name||'');return n===base||n.includes(base);};
+   const tiers=[
+    all.filter(it=>nameHit(it)&&normCardCode(it.code)===normCardCode(code)),
+    all.filter(it=>nameHit(it)&&np!==''&&numPart(it.code)===np),
+    all.filter(it=>normCardCode(it.code)===normCardCode(code)&&String(code||'')!==''),
+    all.filter(it=>nameHit(it))
+   ];
+   for(const t of tiers){if(t.length)return t[0];}
+   return null;
+  };
+  // 先に売却分の在庫アイテムを解決する（未登録なら売却点数ぶんの数量で追加する）
+  const matchedSales=[];const newItemWarnings=[];const matchWarnings=[];
+  for(const x of MK_LIST){
+   let item=matchCard(x[2],x[3]);
+   if(item&&String(x[3]||'')!==''&&normCardCode(item.code)!==normCardCode(x[3]))matchWarnings.push(x[1]+'：在庫の型番表記が出品と異なります（在庫:'+(item.code||'なし')+'／出品:'+x[3]+'）。名前と番号で照合しました。');
+   if(!item){
+    const {data:ins,error:insErr}=await sb.from('items').insert({name:x[2],code:x[3]||'',quantity:x[5],category:'カード',condition:'',notes:'在庫未登録のため売却時に追加 '+MK_SALE_MARKER,updated_by:user.email}).select('*').single();
+    if(insErr)throw insErr;
+    item=ins;allItems.push(item);
+    newItemWarnings.push(x[1]+'（'+(x[3]||'型番未確認')+'）は在庫未登録だったため追加してから差し引きました。');
+   }
+   matchedSales.push({item_name:x[1],code:x[3],note:x[6],unit:x[4],quantity:x[5],amount:x[4]*x[5],item});
+  }
+  // 売却（sales）へ不足分だけ投入し、在庫を差し引く
+  const key=x=>x.item_name+'|'+(+x.amount||0)+'|'+(+x.quantity||0);
+  const allPlanned=matchedSales.map(s=>({item_name:s.item_name,quantity:s.quantity,amount:s.amount}));
+  const expected=new Map();allPlanned.forEach(x=>expected.set(key(x),(expected.get(key(x))||0)+1));
+  const markedSales=(existingSales||[]).filter(x=>String(x.notes||'').includes(MK_SALE_MARKER));
+  const unmarkedSame=(existingSales||[]).filter(x=>!String(x.notes||'').includes(MK_SALE_MARKER)&&expected.has(key(x)));
+  if(unmarkedSame.length)throw new Error('メルカリで同じ売却らしき記録が既に'+unmarkedSame.length+'件あります。二重投入を避けるため中止しました。');
+  const haveSale=new Map();markedSales.forEach(x=>haveSale.set(key(x),(haveSale.get(key(x))||0)+1));
+  for(const [k,n] of haveSale){if(n>(expected.get(k)||0))throw new Error('反映済みの売却記録が想定より多いため中止しました: '+k);}
+  const haveCount=new Map(haveSale);
+  const takeMissing=list=>list.filter(s=>{const k=key(s);const n=haveCount.get(k)||0;if(n>0){haveCount.set(k,n-1);return false;}return true;});
+  const missingMatched=takeMissing(matchedSales);
+  let saleChanged=false;
+  for(const s of missingMatched){
+   const {error}=await sb.from('sales').insert({
+    item_id:s.item?s.item.id:null,item_name:s.item_name,quantity:s.quantity,amount:s.amount,
+    channel:MK_STORE,sold_at:MK_DATE,receipt_url:null,
+    notes:MK_SALE_MARKER+' 型番:'+(s.code||'未確認')+(s.note?'／'+s.note:'')+'／販売利益 '+yen(s.unit)+'×'+s.quantity+'点＝'+yen(s.amount),updated_by:user.email
+   });
+   if(error)throw error;
+   saleChanged=true;
+  }
+  const groups=new Map();
+  missingMatched.forEach(s=>{if(!s.item)return;const g=groups.get(s.item.id)||{item:s.item,sold:0};g.sold+=s.quantity;groups.set(s.item.id,g);});
+  const stockWarnings=[];
+  for(const g of groups.values()){
+   let current=+g.item.quantity||0;
+   if(current<g.sold){
+    stockWarnings.push(g.item.name+'（'+(g.item.code||'')+'）は在庫が売却数より少ない（現在'+current+'・売却'+g.sold+'）ため、差し引き後は0点になります。');
+    current=g.sold;
+   }
+   const finalQty=current-g.sold;
+   const {error}=await sb.from('items').update({quantity:finalQty,updated_by:user.email,updated_at:new Date().toISOString()}).eq('id',g.item.id);
+   if(error)throw error;
+   g.item.quantity=finalQty;
+  }
+  // 反映後の確認
+  const [{data:afterSales,error:asErr},{data:itemsAfter,error:iaErr},{data:allSales,error:allErr}]=await Promise.all([
+   sb.from('sales').select('*').eq('channel',MK_STORE).eq('sold_at',MK_DATE),
+   sb.from('items').select('quantity'),
+   sb.from('sales').select('amount,quantity,item_name,notes')
+  ]);
+  if(asErr)throw asErr;if(iaErr)throw iaErr;if(allErr)throw allErr;
+  const sMarked=(afterSales||[]).filter(x=>String(x.notes||'').includes(MK_SALE_MARKER));
+  const sTotal=sMarked.reduce((a,x)=>a+(+x.amount||0),0);
+  const sQty=sMarked.reduce((a,x)=>a+(+x.quantity||0),0);
+  if(sMarked.length!==2||sTotal!==4322||sQty!==2)throw new Error('メルカリ売却の確認が合いません: '+sMarked.length+'件・'+sQty+'点・'+yen(sTotal));
+  if(saleChanged){
+   const {data:slogs}=await sb.from('activity').select('id').eq('action','売却記録').ilike('detail','%メルカリ売却20261228%').limit(1);
+   if(!(slogs||[]).length)await sb.from('activity').insert({actor:user.email,action:'売却記録',detail:'メルカリ 売却 2点 4,322円（販売利益のみ・2026-12-28）'+MK_SALE_MARKER});
+  }
+  const stock=(itemsAfter||[]).reduce((a,x)=>a+(+x.quantity||0),0);
+  const saleRows=(allSales||[]).filter(x=>!isExpense(x));
+  const expRows=(allSales||[]).filter(isExpense);
+  const salesTotalAfter=saleRows.reduce((a,x)=>a+(+x.amount||0),0);
+  const expTotalAfter=expRows.reduce((a,x)=>a+expenseAmt(x),0);
+  const warnings=newItemWarnings.concat(matchWarnings,stockWarnings);
+  history.replaceState(null,'',location.pathname+location.hash);
+  await load();switchTab('sales');
+  const ep=document.getElementById('expensePanel');if(ep)ep.open=true;
+  setApplyStatus('反映完了：メルカリ 売却2点・販売利益4,322円（コライドンex SAR SV1S 103/078×2／2026-12-28）\n売上合計 '+yen(salesTotalBefore)+' → '+yen(salesTotalAfter)+'／出費合計 '+yen(expTotalAfter)+'／売上−出費 '+yen(salesTotalAfter-expTotalAfter)+'／在庫合計 '+stockBefore.toLocaleString()+'点 → '+stock.toLocaleString()+'点'+(warnings.length?'\n注意：'+warnings.join('\n'):''),true);
+  return true;
+ }catch(err){
+  setApplyStatus('メルカリ分の反映に失敗しました。\n'+(err&&err.message?err.message:String(err))+'\n同じURLをもう一度開くと、不足分だけ再試行します。',false);
   return false;
  }
 }
