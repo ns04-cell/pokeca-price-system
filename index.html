@@ -509,6 +509,7 @@ async function load(){resultCount&&(resultCount.textContent='読み込み中…'
  maybeApplyFullcompHachioji20261228();
  maybeApplyRyuseiPaoHachioji20261228();
  maybeApplyCardwingsHachioji20261228();
+ maybeApplyAmenityTachikawaExpense20261228();
 }
 function shopRange(it){
  const ps=storePrices.filter(p=>p.item_id===it.id&&p.buy_price!=null).map(p=>p.buy_price);
@@ -8783,6 +8784,114 @@ async function runCardwingsHachioji20261228(){
   setApplyStatus('カードウイングス八王子駅前店分の反映に失敗しました。\n'+(err&&err.message?err.message:String(err))+'\n同じURLをもう一度開くと、不足分だけ再試行します。',false);
   return false;
  }
+}
+
+// 2026-12-28 アメニティードリーム立川店：ハドウシーカーBOX購入6点・36,000円（マミーの出費）の反映用URL。
+// ログイン済みで ?apply=amenity-tachikawa-expense-20261228-v1 を開くと実行する。フラグ 'pc-amenity-tachikawa-expense-20261228' は成功時にだけ立てる。
+// レシート表記は「ニンテンドーP」だが、本人が「ハドウシーカー6BOX」と明示したためハドウシーカーBOXとして登録する。
+// 出費は sales へ金額マイナスで6行（1BOXごと）入れ、メモに「マミーの出費」を明記する。
+// 在庫は既存の購入登録（カードウィングス購入20261222・イーブイGX購入20261224）の方式に合わせ、
+// ハドウシーカーのBOX行があれば数量+6、無ければ新規作成する（BOXは型番なしでよい＝本人のルール）。
+// 再実行しても不足分だけ投入し二重記録しない。検算として「このマーカー分を除いた出費合計＋36,000円＝登録後の出費合計」を必須チェックにする。売上には触れない。
+const AMT_APPLY_PARAM='amenity-tachikawa-expense-20261228-v1';
+const AMT_MARKER='[アメニティードリーム立川購入20261228]';
+const AMT_DONE_FLAG='pc-amenity-tachikawa-expense-20261228';
+const AMT_STORE='アメニティードリーム立川店';
+const AMT_ITEM_NAME='拡張パック「ハドウシーカー」 1BOX';
+const AMT_BOX_IMG='https://www.pokemoncenter-online.com/a/img/item/9900000008482/L/130fa0a4d4e21aa659ff8ce54e2985d7297658af4548f9b05176dffe8b16d856.jpg';
+let amtApplyStarted=false;
+async function maybeApplyAmenityTachikawaExpense20261228(){
+if(amtApplyStarted)return;
+if(new URLSearchParams(location.search).get('apply')!==AMT_APPLY_PARAM)return;
+if(!user)return;
+if(localStorage.getItem(AMT_DONE_FLAG))return;
+amtApplyStarted=true;
+const ok=await runAmenityTachikawaExpense20261228();
+if(ok)localStorage.setItem(AMT_DONE_FLAG,'1');
+}
+async function runAmenityTachikawaExpense20261228(){
+try{
+setApplyStatus('アメニティードリーム立川店の購入（ハドウシーカーBOX 6点・36,000円／マミーの出費）を出費と在庫に登録しています…');
+const {data:itemsBefore,error:ibErr}=await sb.from('items').select('quantity');
+if(ibErr)throw ibErr;
+const stockBefore=(itemsBefore||[]).reduce((a,x)=>a+(+x.quantity||0),0);
+// 1) 出費：sales へ金額マイナスで6行（1BOXごと）
+const {data:existing,error:selErr}=await sb.from('sales').select('*').eq('sold_at','2026-12-28').ilike('notes','%アメニティードリーム立川購入20261228%');
+if(selErr)throw selErr;
+const have=new Set((existing||[]).map(x=>{const m=String(x.notes||'').match(/アメニティードリーム立川購入20261228-#(\d+)/);return m?+m[1]:null;}).filter(Boolean));
+const expRowsToAdd=[];
+for(let n=1;n<=6;n++){
+if(have.has(n))continue;
+expRowsToAdd.push({
+item_id:null,item_name:AMT_ITEM_NAME,quantity:1,amount:-6000,
+channel:AMT_STORE,sold_at:'2026-12-28',receipt_url:null,
+notes:'[出費] アメニティードリーム立川購入20261228-#'+n+' マミーの出費 拡張パック「ハドウシーカー」1BOX 6,000円（レシート表記：ニンテンドーP、2026-12-28 17:04、アメニティードリーム立川店 TEL 042-595-7699、現金40,000円・お釣り4,000円、6BOX合計36,000円）',
+updated_by:user.email
+});
+}
+if(expRowsToAdd.length){
+const {error}=await sb.from('sales').insert(expRowsToAdd);
+if(error)throw error;
+await sb.from('activity').insert({actor:user.email,action:'出費記録',detail:'アメニティードリーム立川店 購入 ハドウシーカーBOX 6点 36,000円（1BOX 6,000円×6／マミーの出費） '+AMT_MARKER});
+}
+// 2) 在庫：ハドウシーカーBOXへ+6点
+const {data:allItems,error:itemErr}=await sb.from('items').select('*');
+if(itemErr)throw itemErr;
+const itemMark=AMT_MARKER+'-#item';
+const haveItem=(allItems||[]).some(it=>String(it.notes||'').includes(itemMark));
+let stockNote='';
+if(!haveItem){
+const note='2026-12-28 アメニティードリーム立川店で購入 6,000円×6BOX＝36,000円（マミーの出費） '+itemMark;
+const cands=(allItems||[]).filter(it=>String(it.name||'').includes('ハドウシーカー'));
+let item=null;
+if(cands.length===1)item=cands[0];
+else if(cands.length>1){
+const boxCands=cands.filter(it=>String(it.category||'')==='BOX'||String(it.name||'').includes('BOX'));
+if(boxCands.length===1)item=boxCands[0];
+else throw new Error('ハドウシーカーの在庫候補が'+cands.length+'件あり特定できませんでした。出費は登録済みです。在庫は手作業で確認してください。');
+}
+if(item){
+const newQty=(+item.quantity||0)+6;
+const upd={quantity:newQty,notes:(String(item.notes||'')?String(item.notes)+' ':'')+note,updated_by:user.email,updated_at:new Date().toISOString()};
+if(!item.image_url)upd.image_url=AMT_BOX_IMG;
+const {error}=await sb.from('items').update(upd).eq('id',item.id);
+if(error)throw error;
+stockNote='既存の在庫「'+item.name+'」に+6点';
+}else{
+const {error:insErr}=await sb.from('items').insert({name:'ハドウシーカー',code:'',quantity:6,category:'BOX',condition:'未開封',image_url:AMT_BOX_IMG,notes:note,updated_by:user.email});
+if(insErr)throw insErr;
+stockNote='在庫「ハドウシーカー」（BOX・未開封）を新規作成し6点登録';
+}
+await sb.from('activity').insert({actor:user.email,action:'購入記録',detail:'ハドウシーカーBOX×6を在庫に追加（アメニティードリーム立川店・マミーの出費） '+AMT_MARKER});
+}
+// 3) 検算：出費マーカー6件・36,000円／出費合計が+36,000円／在庫マーカー1件・在庫+6点
+const {data:after,error:afterErr}=await sb.from('sales').select('*').eq('sold_at','2026-12-28').ilike('notes','%アメニティードリーム立川購入20261228%');
+if(afterErr)throw afterErr;
+const marked=(after||[]).filter(x=>/アメニティードリーム立川購入20261228-#\d+/.test(String(x.notes||'')));
+const markedTotal=marked.reduce((a,x)=>a+Math.abs(+x.amount||0),0);
+if(marked.length!==6||markedTotal!==36000)throw new Error('登録後の確認で出費の件数・合計が合いません: '+marked.length+'件・'+yen(markedTotal));
+const {data:itemsAfter,error:iaErr}=await sb.from('items').select('*');
+if(iaErr)throw iaErr;
+const markedItems=(itemsAfter||[]).filter(it=>String(it.notes||'').includes(itemMark));
+if(markedItems.length!==1)throw new Error('登録後の確認で在庫のマーカー付き行が合いません: '+markedItems.length+'件');
+const stock=(itemsAfter||[]).reduce((a,x)=>a+(+x.quantity||0),0);
+if(stock!==stockBefore+6)throw new Error('在庫合計の検算が合いません: 登録前 '+stockBefore.toLocaleString()+'点 +6点 ≠ 登録後 '+stock.toLocaleString()+'点');
+const {data:allSales,error:allErr}=await sb.from('sales').select('amount,item_name,notes');
+if(allErr)throw allErr;
+const expRows=(allSales||[]).filter(isExpense);
+const expTotal=expRows.reduce((a,x)=>a+expenseAmt(x),0);
+const baseExpTotal=expRows.filter(x=>!/アメニティードリーム立川購入20261228/.test(String(x.notes||''))).reduce((a,x)=>a+expenseAmt(x),0);
+if(expTotal!==baseExpTotal+36000)throw new Error('出費合計の検算が合いません: 登録前（この分を除く）'+yen(baseExpTotal)+'＋36,000円 ≠ 登録後 '+yen(expTotal));
+const saleTotal=(allSales||[]).filter(x=>!isExpense(x)).reduce((a,x)=>a+(+x.amount||0),0);
+history.replaceState(null,'',location.pathname+location.hash);
+await load();switchTab('sales');
+const ep=document.getElementById('expensePanel');if(ep)ep.open=true;
+setApplyStatus('登録完了：アメニティードリーム立川店 購入 ハドウシーカーBOX 6点・36,000円を出費に入れました（マミーの出費）\n'+(stockNote||'在庫は登録済みでした')+'\n出費合計 '+yen(expTotal)+'（'+expRows.length+'件）／売上合計 '+yen(saleTotal)+'／売上−出費 '+yen(saleTotal-expTotal)+'／在庫合計 '+stockBefore.toLocaleString()+'点 → '+stock.toLocaleString()+'点',true);
+return true;
+}catch(err){
+setApplyStatus('アメニティードリーム立川店の購入登録に失敗しました。\n'+(err&&err.message?err.message:String(err))+'\n同じURLをもう一度開くと、不足分だけ再試行します。',false);
+return false;
+}
 }
 
 init();
