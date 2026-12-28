@@ -506,6 +506,7 @@ async function load(){resultCount&&(resultCount.textContent='読み込み中…'
  maybeApplyRyuseiPaoTachikawa20261225();
  maybeApplyHareruya2Tachikawa20261225();
  maybeApplyMercariKoraidon20261228();
+ maybeApplyFullcompHachioji20261228();
 }
 function shopRange(it){
  const ps=storePrices.filter(p=>p.item_id===it.id&&p.buy_price!=null).map(p=>p.buy_price);
@@ -8208,6 +8209,187 @@ async function runMercariKoraidon20261228(){
   return true;
  }catch(err){
   setApplyStatus('メルカリ分の反映に失敗しました。\n'+(err&&err.message?err.message:String(err))+'\n同じURLをもう一度開くと、不足分だけ再試行します。',false);
+  return false;
+ }
+}
+
+// ===== フルコンプ八王子本店 売却 2026-12-28（6点・3,097円） =====
+// ログイン済みで ?apply=fullcomp-hachioji-sale-20261228-v1 を開くと1回だけ実行する。
+// 1回限りフラグは localStorage の 'fullcomp-hachioji-apply-20261228' を使い、ログイン済みのときだけ判定し、成功したときにだけ立てる。
+// レシート明細：基本額合計2,950円＋サービス5.0%合計147円＝受取合計3,097円（全6点・状態A（中A）・現金）。
+// サービス5%分は明細行に含めず、数量0の別行「買取サービス5%分」に分離する（2026-12-25 magi立川方式）。
+// 過去のフルコンプ八王子登録（2026-12-17分）には%加算の前例がないため、この分離行方式を採用した。
+// 査定（store_prices）へは明細6点を基本額（レシート単価）で登録する（magi方式）。
+// 本人が「他は全部状態C以下でした」と言った分は売却有無が未確認のため、レシートの6点以外は登録しない。
+const FH_APPLY_PARAM='fullcomp-hachioji-sale-20261228-v1';
+const FH_DONE_FLAG='fullcomp-hachioji-apply-20261228';
+const FH_STORE='フルコンプ八王子本店';
+const FH_DATE='2026-12-28';
+const FH_SALE_MARKER='[フルコンプ八王子売却20261228]';
+// [連番, 表示名, 照合名, 型番, 基本額, サービス5%額, 数量, 補足]
+const FH_LIST=[
+ [1,'モモワロウex UR','モモワロウex','SV6a 092/064',250,12,1,'レシート表記：モモワロウex[UR][092/064]（160012293）'],
+ [2,'オリジンパルキアVSTAR UR','オリジンパルキアVSTAR','S10P 086/067',1200,60,1,'レシート表記：オリジンパルキアVSTAR[UR][086/067]（160007548）'],
+ [3,'勇気のおまもり UR','勇気のおまもり','SV8 134/102',100,5,1,'レシート表記：勇気のおまもり[UR][134/102]（160013133）'],
+ [4,'メガガルーラex SR','メガガルーラex','M1S 080/063',200,10,1,'レシート表記：メガガルーラex[SR][080/063]（160015306）'],
+ [5,'タロ SR','タロ','SV6a 124/102',800,40,1,'レシート表記：タロ[SR][124/102]（160013123）'],
+ [6,'ボタン SR','ボタン','SV1S 100/078',400,20,1,'レシート表記：ボタン[SR][100/078]（160008345）']
+];
+const FH_SERVICE_TOTAL=147;
+let fhApplyStarted=false;
+async function maybeApplyFullcompHachioji20261228(){
+ if(fhApplyStarted)return;
+ if(new URLSearchParams(location.search).get('apply')!==FH_APPLY_PARAM)return;
+ if(!user)return;
+ if(localStorage.getItem(FH_DONE_FLAG))return;
+ fhApplyStarted=true;
+ const ok=await runFullcompHachioji20261228();
+ if(ok)localStorage.setItem(FH_DONE_FLAG,'1');
+}
+async function runFullcompHachioji20261228(){
+ try{
+  setApplyStatus('フルコンプ八王子本店 売却6点・3,097円を反映しています…');
+  const fhBaseTotal=FH_LIST.reduce((a,x)=>a+x[4]*x[6],0);
+  const fhSvcTotal=FH_LIST.reduce((a,x)=>a+x[5]*x[6],0);
+  const fhQty=FH_LIST.reduce((a,x)=>a+x[6],0);
+  if(FH_LIST.length!==6||fhBaseTotal!==2950||fhSvcTotal!==FH_SERVICE_TOTAL||fhBaseTotal+fhSvcTotal!==3097||fhQty!==6)throw new Error('フルコンプ八王子売却データが合いません: '+FH_LIST.length+'件・'+fhQty+'点・基本額'+yen(fhBaseTotal)+'・サービス'+yen(fhSvcTotal));
+  const [{data:allItems,error:itemErr},{data:existingSales,error:saleErr},{data:existingPrices,error:priceErr},{data:allSalesBefore,error:beforeErr}]=await Promise.all([
+   sb.from('items').select('*'),
+   sb.from('sales').select('*').eq('channel',FH_STORE).eq('sold_at',FH_DATE),
+   sb.from('store_prices').select('*').eq('store_name',FH_STORE).eq('checked_at',FH_DATE),
+   sb.from('sales').select('amount,quantity,item_name,notes')
+  ]);
+  if(itemErr)throw itemErr;if(saleErr)throw saleErr;if(priceErr)throw priceErr;if(beforeErr)throw beforeErr;
+  const salesTotalBefore=(allSalesBefore||[]).filter(x=>!isExpense(x)).reduce((a,x)=>a+(+x.amount||0),0);
+  const stockBefore=(allItems||[]).reduce((a,x)=>a+(+x.quantity||0),0);
+  const numPart=c=>{const m=String(c||'').match(/(\d+)\s*\/\s*(\d+|SV-P)\s*$/);return m?(+m[1])+'/'+m[2]:'';};
+  const matchCard=(base,code)=>{
+   const all=allItems||[];
+   const np=numPart(code);
+   const nameHit=it=>{const n=String(it.name||'');return n===base||n.includes(base);};
+   const tiers=[
+    all.filter(it=>nameHit(it)&&normCardCode(it.code)===normCardCode(code)),
+    all.filter(it=>nameHit(it)&&np!==''&&numPart(it.code)===np),
+    all.filter(it=>normCardCode(it.code)===normCardCode(code)&&String(code||'')!==''),
+    all.filter(it=>nameHit(it))
+   ];
+   for(const t of tiers){if(t.length)return t[0];}
+   return null;
+  };
+  // 先に売却分の在庫アイテムを解決する（未登録なら売却点数ぶんの数量で追加する）
+  const matchedSales=[];const newItemWarnings=[];const matchWarnings=[];
+  for(const x of FH_LIST){
+   let item=matchCard(x[2],x[3]);
+   if(item&&String(x[3]||'')!==''&&normCardCode(item.code)!==normCardCode(x[3]))matchWarnings.push(x[1]+'：在庫の型番表記がレシートと異なります（在庫:'+(item.code||'なし')+'／レシート:'+x[3]+'）。名前と番号で照合しました。');
+   if(!item){
+    const {data:ins,error:insErr}=await sb.from('items').insert({name:x[2],code:x[3]||'',quantity:x[6],category:'カード',condition:'',notes:'在庫未登録のため売却時に追加 '+FH_SALE_MARKER,updated_by:user.email}).select('*').single();
+    if(insErr)throw insErr;
+    item=ins;allItems.push(item);
+    newItemWarnings.push(x[1]+'（'+(x[3]||'型番未確認')+'）は在庫未登録だったため追加してから差し引きました。');
+   }
+   matchedSales.push({item_name:x[1],code:x[3],note:x[7],unit:x[4],quantity:x[6],amount:x[4]*x[6],item});
+  }
+  const extraSales=[
+   {item_name:'買取サービス5%分',quantity:0,amount:FH_SERVICE_TOTAL,note:'レシート明細の「サービス（5.0%）」合計147円（12+60+5+10+40+20）。明細行はレシートの基本額どおりで登録し、サービス分はこの行に分離。点数には含めない'}
+  ];
+  // 店舗が無ければ追加する
+  const {data:foundStore}=await sb.from('stores').select('name').eq('name',FH_STORE).limit(1);
+  if(!foundStore||!foundStore.length)await sb.from('stores').insert({name:FH_STORE,area:'八王子',station:'八王子',memo:'2026-12-28売却',updated_by:user.email});
+  // 査定（store_prices）へ不足分だけ投入（明細6点・基本額）
+  const havePrice=new Set((existingPrices||[]).map(p=>{const m=String(p.source||'').match(/査定20261228-フルコンプ八王子#(\d+)/);return m?+m[1]:null;}).filter(Boolean));
+  const priceRows=[];
+  for(const x of FH_LIST){
+   if(havePrice.has(x[0]))continue;
+   const ms=matchedSales.find(s=>s.item_name===x[1]);
+   const it=ms?ms.item:null;
+   priceRows.push({item_id:it?it.id:null,store_name:FH_STORE,buy_price:x[4],checked_at:FH_DATE,
+    source:'2026-12-28店頭買取レシート：'+x[1]+'（'+x[3]+'）基本額 [査定20261228-フルコンプ八王子#'+x[0]+']',updated_by:user.email});
+  }
+  if(priceRows.length){
+   const {error}=await sb.from('store_prices').insert(priceRows);
+   if(error)throw error;
+  }
+  // 売却（sales）へ不足分だけ投入し、在庫を差し引く
+  const key=x=>x.item_name+'|'+(+x.amount||0)+'|'+(+x.quantity||0);
+  const allPlanned=matchedSales.map(s=>({item_name:s.item_name,quantity:s.quantity,amount:s.amount})).concat(extraSales.map(s=>({item_name:s.item_name,quantity:s.quantity,amount:s.amount})));
+  const expected=new Map();allPlanned.forEach(x=>expected.set(key(x),(expected.get(key(x))||0)+1));
+  const markedSales=(existingSales||[]).filter(x=>String(x.notes||'').includes(FH_SALE_MARKER));
+  const unmarkedSame=(existingSales||[]).filter(x=>!String(x.notes||'').includes(FH_SALE_MARKER)&&expected.has(key(x)));
+  if(unmarkedSame.length)throw new Error('フルコンプ八王子本店で同じ売却らしき記録が既に'+unmarkedSame.length+'件あります。二重投入を避けるため中止しました。');
+  const haveSale=new Map();markedSales.forEach(x=>haveSale.set(key(x),(haveSale.get(key(x))||0)+1));
+  for(const [k,n] of haveSale){if(n>(expected.get(k)||0))throw new Error('反映済みの売却記録が想定より多いため中止しました: '+k);}
+  const haveCount=new Map(haveSale);
+  const takeMissing=list=>list.filter(s=>{const k=key(s);const n=haveCount.get(k)||0;if(n>0){haveCount.set(k,n-1);return false;}return true;});
+  const missingMatched=takeMissing(matchedSales);
+  const missingExtra=takeMissing(extraSales);
+  let saleChanged=false;
+  for(const s of missingMatched){
+   const {error}=await sb.from('sales').insert({
+    item_id:s.item?s.item.id:null,item_name:s.item_name,quantity:s.quantity,amount:s.amount,
+    channel:FH_STORE,sold_at:FH_DATE,receipt_url:null,
+    notes:'中A '+FH_SALE_MARKER+' 型番:'+(s.code||'未確認')+(s.note?'／'+s.note:'')+'／基本額 '+yen(s.unit)+'×'+s.quantity+'点＝'+yen(s.amount)+'（サービス5%分は別行に分離）',updated_by:user.email
+   });
+   if(error)throw error;
+   saleChanged=true;
+  }
+  for(const s of missingExtra){
+   const {error}=await sb.from('sales').insert({
+    item_id:null,item_name:s.item_name,quantity:s.quantity,amount:s.amount,
+    channel:FH_STORE,sold_at:FH_DATE,receipt_url:null,
+    notes:FH_SALE_MARKER+' '+s.note,updated_by:user.email
+   });
+   if(error)throw error;
+   saleChanged=true;
+  }
+  const groups=new Map();
+  missingMatched.forEach(s=>{if(!s.item)return;const g=groups.get(s.item.id)||{item:s.item,sold:0};g.sold+=s.quantity;groups.set(s.item.id,g);});
+  const stockWarnings=[];
+  for(const g of groups.values()){
+   let current=+g.item.quantity||0;
+   if(current<g.sold){
+    stockWarnings.push(g.item.name+'（'+(g.item.code||'')+'）は在庫が売却数より少ない（現在'+current+'・売却'+g.sold+'）ため、差し引き後は0点になります。');
+    current=g.sold;
+   }
+   const finalQty=current-g.sold;
+   const {error}=await sb.from('items').update({quantity:finalQty,updated_by:user.email,updated_at:new Date().toISOString()}).eq('id',g.item.id);
+   if(error)throw error;
+   g.item.quantity=finalQty;
+  }
+  // 反映後の確認
+  const [{data:afterPrices,error:apErr},{data:afterSales,error:asErr},{data:itemsAfter,error:iaErr},{data:allSales,error:allErr}]=await Promise.all([
+   sb.from('store_prices').select('*').eq('store_name',FH_STORE).eq('checked_at',FH_DATE),
+   sb.from('sales').select('*').eq('channel',FH_STORE).eq('sold_at',FH_DATE),
+   sb.from('items').select('quantity'),
+   sb.from('sales').select('amount,quantity,item_name,notes')
+  ]);
+  if(apErr)throw apErr;if(asErr)throw asErr;if(iaErr)throw iaErr;if(allErr)throw allErr;
+  const pMarked=(afterPrices||[]).filter(p=>/査定20261228-フルコンプ八王子#\d+/.test(String(p.source||'')));
+  const pUnitTotal=pMarked.reduce((a,p)=>a+(+p.buy_price||0),0);
+  if(pMarked.length!==6||pUnitTotal!==2950)throw new Error('フルコンプ八王子査定の確認が合いません: '+pMarked.length+'件・単価合計'+yen(pUnitTotal));
+  const sMarked=(afterSales||[]).filter(x=>String(x.notes||'').includes(FH_SALE_MARKER));
+  const sTotal=sMarked.reduce((a,x)=>a+(+x.amount||0),0);
+  const sQty=sMarked.reduce((a,x)=>a+(+x.quantity||0),0);
+  if(sMarked.length!==7||sTotal!==3097||sQty!==6)throw new Error('フルコンプ八王子売却の確認が合いません: '+sMarked.length+'件・'+sQty+'点・'+yen(sTotal));
+  if(priceRows.length){
+   const {data:logs}=await sb.from('activity').select('id').eq('action','査定記録').ilike('detail','%査定20261228-フルコンプ八王子%').limit(1);
+   if(!(logs||[]).length)await sb.from('activity').insert({actor:user.email,action:'査定記録',detail:'フルコンプ八王子本店 査定6件（買取レシートの基本額） [査定20261228-フルコンプ八王子]'});
+  }
+  if(saleChanged){
+   const {data:slogs}=await sb.from('activity').select('id').eq('action','売却記録').ilike('detail','%フルコンプ八王子売却20261228%').limit(1);
+   if(!(slogs||[]).length)await sb.from('activity').insert({actor:user.email,action:'売却記録',detail:'フルコンプ八王子本店 売却 6点 3,097円（基本額2,950円＋サービス5% 147円・2026-12-28・現金）'+FH_SALE_MARKER});
+  }
+  const stock=(itemsAfter||[]).reduce((a,x)=>a+(+x.quantity||0),0);
+  const saleRows=(allSales||[]).filter(x=>!isExpense(x));
+  const expRows=(allSales||[]).filter(isExpense);
+  const salesTotalAfter=saleRows.reduce((a,x)=>a+(+x.amount||0),0);
+  const expTotalAfter=expRows.reduce((a,x)=>a+expenseAmt(x),0);
+  const warnings=newItemWarnings.concat(matchWarnings,stockWarnings);
+  history.replaceState(null,'',location.pathname+location.hash);
+  await load();switchTab('sales');
+  setApplyStatus('反映完了：フルコンプ八王子本店 売却6点・3,097円（基本額2,950円＋サービス5% 147円／2026-12-28・現金）\n売上合計 '+yen(salesTotalBefore)+' → '+yen(salesTotalAfter)+'（'+saleRows.length+'件）／出費合計 '+yen(expTotalAfter)+'／売上−出費 '+yen(salesTotalAfter-expTotalAfter)+'／在庫合計 '+stockBefore.toLocaleString()+'点 → '+stock.toLocaleString()+'点'+(warnings.length?'\n注意：'+warnings.join('\n'):''),true);
+  return true;
+ }catch(err){
+  setApplyStatus('フルコンプ八王子本店分の反映に失敗しました。\n'+(err&&err.message?err.message:String(err))+'\n同じURLをもう一度開くと、不足分だけ再試行します。',false);
   return false;
  }
 }
